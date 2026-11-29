@@ -1,13 +1,15 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using PapaClick.Core;
 
 namespace PapaClick.GUI;
 
 /// <summary>
-/// 主窗口：连点参数设置、开始/停止、全局热键启停、防检测抖动、当次/总计计数。
-/// 偏好设置从 %AppData%\PapaClick\settings.json 加载，退出与停止时持久化。
+/// 主窗口：连点参数设置、开始/暂停、全局热键启停、防检测抖动、当次/总计计数。
+/// 间隔（秒）与每秒次数双向换算。偏好从 %AppData%\PapaClick\settings.json 加载，
+/// 退出与暂停时持久化。
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -19,6 +21,7 @@ public partial class MainWindow : Window
 
     private AppSettings _settings = new();
     private long _baseTotalClicks;
+    private bool _syncingRate;
 
     public MainWindow()
     {
@@ -41,12 +44,54 @@ public partial class MainWindow : Window
 
     private void ApplyWindowFromSettings()
     {
+        _syncingRate = true;
         IntervalBox.Text = _settings.IntervalSeconds.ToString(CultureInfo.InvariantCulture);
+        RateBox.Text = SecondsToRateText(_settings.IntervalSeconds);
+        _syncingRate = false;
+
         ButtonBox.SelectedIndex = _settings.MouseButton == "right" ? 1 : 0;
         ModeBox.SelectedIndex = _settings.ClickMode == "double" ? 1 : 0;
         JitterCheck.IsChecked = _settings.JitterEnabled;
-        UpdateCounterText();
+        UpdateStatusText();
     }
+
+    // ---------- 间隔 ↔ 每秒次数 双向换算 ----------
+
+    private static string SecondsToRateText(double seconds)
+        => seconds > 0 ? (1d / seconds).ToString("0.###", CultureInfo.InvariantCulture) : "";
+
+    private static string RateToSecondsText(double rate)
+        => rate > 0 ? (1d / rate).ToString("0.######", CultureInfo.InvariantCulture) : "";
+
+    private void IntervalBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingRate || RateBox is null || IntervalBox is null || !IsLoaded)
+        {
+            return;
+        }
+        _syncingRate = true;
+        if (double.TryParse(IntervalBox.Text.Trim(), CultureInfo.InvariantCulture, out var s) && s > 0)
+        {
+            RateBox.Text = SecondsToRateText(s);
+        }
+        _syncingRate = false;
+    }
+
+    private void RateBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_syncingRate || RateBox is null || IntervalBox is null || !IsLoaded)
+        {
+            return;
+        }
+        _syncingRate = true;
+        if (double.TryParse(RateBox.Text.Trim(), CultureInfo.InvariantCulture, out var r) && r > 0)
+        {
+            IntervalBox.Text = RateToSecondsText(r);
+        }
+        _syncingRate = false;
+    }
+
+    // ---------- 热键 ----------
 
     private void RegisterHotkey()
     {
@@ -114,13 +159,14 @@ public partial class MainWindow : Window
 
         _engine.IntervalMs = Math.Max(1, (int)Math.Round(seconds * 1000));
         _engine.Button = ButtonBox.SelectedIndex == 1 ? MouseButton.Right : MouseButton.Left;
-        _engine.Mode = ModeBox.SelectedIndex == 1 ? ClickMode.Double : ClickMode.Single;
+        _engine.Mode = ModeBox.SelectedIndex == 1 ? PapaClick.Core.ClickMode.Double : PapaClick.Core.ClickMode.Single;
         _engine.JitterEnabled = JitterCheck.IsChecked == true;
         _engine.JitterRangePx = Math.Clamp(_settings.JitterRangePx, 1, 50);
 
         Core.DebugLog.Write($"GUI StartClicking: seconds={seconds}");
 
         IntervalBox.IsEnabled = false;
+        RateBox.IsEnabled = false;
         ButtonBox.IsEnabled = false;
         ModeBox.IsEnabled = false;
         JitterCheck.IsEnabled = false;
@@ -129,6 +175,7 @@ public partial class MainWindow : Window
 
         _engine.Start();
         _statusTimer.Start();
+        UpdateStatusText();
     }
 
     private void StopClicking()
@@ -143,29 +190,33 @@ public partial class MainWindow : Window
         PersistTotalClicks();
 
         IntervalBox.IsEnabled = true;
+        RateBox.IsEnabled = true;
         ButtonBox.IsEnabled = true;
         ModeBox.IsEnabled = true;
         JitterCheck.IsEnabled = true;
         BtnStart.IsEnabled = true;
         BtnStop.IsEnabled = false;
 
-        StatusText.Text = "已停止";
-        UpdateCounterText();
+        UpdateStatusText();
     }
 
     private void RefreshStatus()
     {
         if (_engine.IsRunning)
         {
-            StatusText.Text = "连点中";
-            UpdateCounterText();
+            UpdateStatusText();
         }
     }
 
-    private void UpdateCounterText()
+    private void UpdateStatusText()
     {
-        CounterText.Text = $"当次 {_engine.SessionClicks} · 总计 {_baseTotalClicks + _engine.TotalClicks}";
+        var state = _engine.IsRunning
+            ? (_engine.SessionClicks > 0 ? "连点中" : "已启动")
+            : "就绪";
+        StatusText.Text = $"{state} · 当次 {_engine.SessionClicks} 次 · 总计 {_baseTotalClicks + _engine.TotalClicks} 次";
     }
+
+    // ---------- 持久化 ----------
 
     /// <summary>把本进程的点击量并入历史总计并落盘。</summary>
     private void PersistTotalClicks()
@@ -203,7 +254,6 @@ public partial class MainWindow : Window
         ReRegisterHotkey(handle);
 
         StatusText.Text = "设置已应用";
-        UpdateCounterText();
     }
 
     private void OpenSettings_Click(object sender, RoutedEventArgs e)
@@ -217,7 +267,7 @@ public partial class MainWindow : Window
     private void About_Click(object sender, RoutedEventArgs e)
     {
         MessageBox.Show(
-            "PapaClick v0.2\n\n一个轻量的 Windows 自动化工具。\n全局热键默认 F7 开始/停止，可在设置中自定义。\n本程序在 AI 协助下制作，基于 GPL-3.0 开源。",
+            "PapaClick v0.2\n\n一个轻量的 Windows 自动化工具。\n全局热键默认 F7 开始/暂停，可在设置中自定义。\n本程序在 AI 协助下制作，基于 GPL-3.0 开源。",
             "关于 PapaClick",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
