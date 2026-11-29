@@ -70,9 +70,11 @@
 
             <!-- 第三行：开始 / 暂停（居中） -->
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,16">
-                <Button x:Name="BtnStart" Content="开始（F7）" Width="130" Height="36" Click="BtnStart_Click"/>
+                <Button x:Name="BtnStart" Content="开始（F7）" Width="130" Height="36" Click="BtnStart_Click"
+                        ToolTip="开始连点；全局热键 F7 可随时开始/暂停"/>
                 <Button x:Name="BtnStop" Content="暂停（F7）" Width="130" Height="36"
-                        Margin="24,0,0,0" IsEnabled="False" Click="BtnStop_Click"/>
+                        Margin="24,0,0,0" IsEnabled="False" Click="BtnStop_Click"
+                        ToolTip="暂停连点；全局热键 F7 可随时开始/暂停"/>
             </StackPanel>
 
             <!-- 第四行：防检测抖动（居中） -->

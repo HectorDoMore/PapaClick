@@ -9,4 +9,7 @@
     <SolidColorBrush x:Key="Accent" Color="#534AB7"/>
     <SolidColorBrush x:Key="AccentHover" Color="#453DA0"/>
     <SolidColorBrush x:Key="AccentFg" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="ButtonBg" Color="#EDEDEF"/>
+    <SolidColorBrush x:Key="ButtonBgHover" Color="#E1E1E4"/>
+    <SolidColorBrush x:Key="ButtonBgDisabled" Color="#E4E4E6"/>
 </ResourceDictionary>
