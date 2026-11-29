@@ -40,11 +40,12 @@
                             <Setter Property="Background" Value="{DynamicResource ButtonBgHover}"/>
                         </Trigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter Property="Background" Value="{DynamicResource ButtonBgDisabled}"/>
+                            <Setter Property="Background" Value="{DynamicResource ButtonBgPressed}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Background" Value="{DynamicResource ButtonBgDisabled}"/>
                             <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                            <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
