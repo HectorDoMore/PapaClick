@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using Microsoft.Win32;
 using PapaClick.Core;
+using PapaClick.Core.Scripting;
 
 namespace PapaClick.GUI;
 
@@ -18,6 +20,7 @@ public partial class MainWindow : Window
     private readonly ClickEngine _engine = new();
     private readonly System.Windows.Threading.DispatcherTimer _statusTimer = new();
     private HwndSource? _hwndSource;
+    private ScriptRunner? _scriptRunner;
 
     private AppSettings _settings = new();
     private long _baseTotalClicks;
@@ -238,6 +241,7 @@ public partial class MainWindow : Window
     {
         _statusTimer.Stop();
         _engine.Stop();
+        _scriptRunner?.Stop();
         PersistTotalClicks();
         UnregisterHotkey();
     }
@@ -261,6 +265,70 @@ public partial class MainWindow : Window
         var window = new SettingsWindow(_settings) { Owner = this };
         window.ShowDialog();
     }
+
+    // ---------- 脚本 ----------
+
+    private async void OpenScript_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scriptRunner?.IsRunning == true)
+        {
+            StatusText.Text = "已有脚本在运行，请先停止";
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "打开 PapaClick 脚本",
+            Filter = "PapaClick 脚本 (*.pcscript;*.json)|*.pcscript;*.json|所有文件 (*.*)|*.*",
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        ScriptDocument doc;
+        try
+        {
+            doc = ScriptDocument.LoadFile(dialog.FileName);
+        }
+        catch (ScriptException ex)
+        {
+            StatusText.Text = ex.Message;
+            MessageBox.Show(ex.Message, "脚本加载失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        // 连点与脚本互斥：先停连点
+        if (_engine.IsRunning)
+        {
+            StopClicking();
+        }
+
+        var runner = new ScriptRunner();
+        runner.StepExecuted += (n, desc) => Dispatcher.Invoke(() =>
+            StatusText.Text = $"脚本运行中 · 已执行 {n} 步：{desc}");
+
+        _scriptRunner = runner;
+        MenuStopScript.IsEnabled = true;
+        try
+        {
+            await runner.RunAsync(doc);
+            StatusText.Text = "脚本已结束";
+        }
+        catch (ScriptException ex)
+        {
+            StatusText.Text = $"脚本出错：{ex.Message}";
+            MessageBox.Show(ex.Message, "脚本错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _scriptRunner = null;
+            MenuStopScript.IsEnabled = false;
+        }
+    }
+
+    private void StopScript_Click(object sender, RoutedEventArgs e)
+        => _scriptRunner?.Stop();
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
 

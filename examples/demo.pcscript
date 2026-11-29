@@ -1,0 +1,13 @@
+{
+  "Name": "示例：每 2 秒复制一次（面向当前窗口）",
+  "Steps": [
+    {
+      "$type": "loop",
+      "Count": 5,
+      "Body": [
+        { "$type": "key", "Keys": "ctrl+c" },
+        { "$type": "wait", "Ms": 2000 }
+      ]
+    }
+  ]
+}

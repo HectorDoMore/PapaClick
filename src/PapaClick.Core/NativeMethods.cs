@@ -145,4 +145,22 @@ internal static class NativeMethods
 
     /// <summary>移动光标到绝对屏幕坐标。</summary>
     public static bool TrySetCursorPos(int x, int y) => SetCursorPos(x, y);
+
+    // ---------- 键盘 ----------
+
+    private const uint KEYEVENTF_KEYUP = 0x0002;
+    private const uint KEYEVENTF_UNICODE = 0x0004;
+
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+    /// <summary>按下虚拟键（不抬起）。</summary>
+    public static void SendKeyDown(byte vk) => keybd_event(vk, 0, 0, UIntPtr.Zero);
+
+    /// <summary>抬起虚拟键。</summary>
+    public static void SendKeyUp(byte vk) => keybd_event(vk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+
+    /// <summary>以 Unicode 方式注入单个字符（组合键无效字符的兜底）。</summary>
+    public static void SendUnicodeChar(char c, bool up)
+        => keybd_event(0, (byte)c, KEYEVENTF_UNICODE | (up ? KEYEVENTF_KEYUP : 0u), UIntPtr.Zero);
 }

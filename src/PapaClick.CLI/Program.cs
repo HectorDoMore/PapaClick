@@ -1,5 +1,6 @@
 using System.Globalization;
 using PapaClick.Core;
+using PapaClick.Core.Scripting;
 
 namespace PapaClick.CLI;
 
@@ -14,6 +15,13 @@ internal static class Program
         {
             PrintUsage();
             return 0;
+        }
+
+        // 脚本模式：--script <file>
+        var scriptPath = GetOptionValue(args, "--script");
+        if (scriptPath != null)
+        {
+            return RunScriptFile(scriptPath);
         }
 
         double intervalSeconds;
@@ -56,6 +64,64 @@ internal static class Program
         }
 
         Run(intervalSeconds, button, mode);
+        return 0;
+    }
+
+    private static string? GetOptionValue(string[] args, string name)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[i + 1];
+            }
+        }
+        return null;
+    }
+
+    private static int RunScriptFile(string path)
+    {
+        ScriptDocument doc;
+        try
+        {
+            doc = ScriptDocument.LoadFile(path);
+        }
+        catch (ScriptException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+
+        var errors = doc.Validate();
+        if (errors.Count > 0)
+        {
+            Console.Error.WriteLine("脚本校验失败：" + string.Join("；", errors));
+            return 1;
+        }
+
+        Console.WriteLine($"PapaClick 脚本 · {doc.Name}（{doc.Steps.Count} 个顶层步骤）· Ctrl+C 停止");
+
+        var runner = new ScriptRunner();
+        runner.StepExecuted += (n, desc) =>
+            Console.Write($"\r脚本运行中 · 已执行 {n} 步：{desc}    ");
+
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            runner.Stop();
+        };
+
+        try
+        {
+            runner.RunAsync(doc).GetAwaiter().GetResult();
+        }
+        catch (ScriptException ex)
+        {
+            Console.Error.WriteLine($"\n脚本错误：{ex.Message}");
+            return 1;
+        }
+
+        Console.WriteLine("\r脚本已结束                                ");
         return 0;
     }
 
@@ -134,12 +200,14 @@ internal static class Program
             用法：PapaClick.CLI [选项]
 
             选项：
+              --script <文件>    运行 .pcscript 脚本（JSON 格式）
               --interval <秒>    点击间隔，0.001 ~ 60，默认 0.1
               --button <键>      left / right，默认 left
               --mode <方式>      single / double，默认 single
               -h, --help         显示本帮助
 
             示例：
+              PapaClick.CLI --script demo.pcscript
               PapaClick.CLI --interval 0.05 --button right
               PapaClick.CLI --interval 1 --mode double
             """);

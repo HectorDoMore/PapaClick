@@ -1,0 +1,131 @@
+namespace PapaClick.Core.Scripting;
+
+/// <summary>
+/// 脚本解释器：按 AST 顺序执行节点（异步，可取消）。
+/// 同一实例同一时刻只跑一个脚本；StepExecuted 在后台线程触发。
+/// </summary>
+public sealed class ScriptRunner
+{
+    private CancellationTokenSource? _cts;
+    private long _executed;
+
+    public bool IsRunning => _cts != null;
+
+    /// <summary>每执行完一个步骤触发（已执行步数, 描述）。后台线程触发。</summary>
+    public event Action<long, string>? StepExecuted;
+
+    public async Task RunAsync(ScriptDocument doc)
+    {
+        if (IsRunning)
+        {
+            throw new ScriptException("脚本已在运行中");
+        }
+
+        var errors = doc.Validate();
+        if (errors.Count > 0)
+        {
+            throw new ScriptException("脚本校验失败：" + string.Join("；", errors));
+        }
+
+        _cts = new CancellationTokenSource();
+        _executed = 0;
+        try
+        {
+            await ExecuteAsync(doc.Steps, _cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // 正常取消，不视为错误
+        }
+        finally
+        {
+            _cts?.Dispose();
+            _cts = null;
+        }
+    }
+
+    public void Stop() => _cts?.Cancel();
+
+    private async Task ExecuteAsync(List<ScriptNode> steps, CancellationToken ct)
+    {
+        foreach (var node in steps)
+        {
+            ct.ThrowIfCancellationRequested();
+            await ExecuteNode(node, ct).ConfigureAwait(false);
+            _executed++;
+            StepExecuted?.Invoke(_executed, Describe(node));
+        }
+    }
+
+    private async Task ExecuteNode(ScriptNode node, CancellationToken ct)
+    {
+        switch (node)
+        {
+            case ClickNode click:
+                ExecuteClick(click);
+                break;
+
+            case MoveNode move:
+                NativeMethods.TrySetCursorPos(move.X, move.Y);
+                break;
+
+            case WaitNode wait:
+                await Task.Delay(Math.Clamp(wait.Ms, 1, 3_600_000), ct).ConfigureAwait(false);
+                break;
+
+            case KeyNode key:
+                KeyParser.PressCombo(KeyParser.ParseCombo(key.Keys));
+                break;
+
+            case TextNode text:
+                KeyParser.TypeText(text.Content);
+                break;
+
+            case LoopNode loop:
+                var count = loop.Count <= 0 ? int.MaxValue : loop.Count; // 0 = 无限
+                for (var i = 0; i < count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await ExecuteAsync(loop.Body, ct).ConfigureAwait(false);
+                }
+                break;
+
+            default:
+                throw new ScriptException($"未知脚本节点类型：{node.GetType().Name}");
+        }
+    }
+
+    private void ExecuteClick(ClickNode click)
+    {
+        if (click.X >= 0 && click.Y >= 0)
+        {
+            NativeMethods.TrySetCursorPos(click.X, click.Y);
+        }
+
+        var (down, up) = click.Button == "right"
+            ? (NativeMethods.MOUSEEVENTF_RIGHTDOWN, NativeMethods.MOUSEEVENTF_RIGHTUP)
+            : (NativeMethods.MOUSEEVENTF_LEFTDOWN, NativeMethods.MOUSEEVENTF_LEFTUP);
+
+        NativeMethods.TrySendMouseFlag(down, out _);
+        NativeMethods.TrySendMouseFlag(up, out _);
+
+        if (click.Mode == "double")
+        {
+            Thread.Sleep(40);
+            NativeMethods.TrySendMouseFlag(down, out _);
+            NativeMethods.TrySendMouseFlag(up, out _);
+        }
+    }
+
+    public static string Describe(ScriptNode node) => node.Label ?? (node switch
+    {
+        ClickNode c => $"点击 {c.Button} {(c.Mode == "double" ? "双击" : "单击")}" +
+                       (c.X >= 0 ? $" @({c.X},{c.Y})" : ""),
+        MoveNode m => $"移动到 ({m.X},{m.Y})",
+        WaitNode w => $"等待 {w.Ms} ms",
+        KeyNode k => $"按键 {k.Keys}",
+        TextNode t => $"输入文本 \"{(t.Content.Length > 20 ? t.Content[..20] + "…" : t.Content)}\"",
+        LoopNode l => $"循环 ×{(l.Count == 0 ? "∞" : l.Count)}",
+        _ => node.GetType().Name,
+    });
+}

@@ -10,6 +10,9 @@
     <DockPanel>
         <Menu DockPanel.Dock="Top" Background="{DynamicResource Surface}" Padding="4,2">
             <MenuItem Header="文件" Padding="10,4">
+                <MenuItem Header="打开脚本…" Click="OpenScript_Click"/>
+                <MenuItem x:Name="MenuStopScript" Header="停止脚本" IsEnabled="False" Click="StopScript_Click"/>
+                <Separator/>
                 <MenuItem Header="设置…" Click="OpenSettings_Click"/>
                 <Separator/>
                 <MenuItem Header="退出" Click="Exit_Click"/>
