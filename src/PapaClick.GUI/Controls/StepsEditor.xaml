@@ -1,0 +1,294 @@
+<UserControl x:Class="PapaClick.GUI.Controls.StepsEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:scripting="clr-namespace:PapaClick.Core.Scripting;assembly=PapaClick.Core">
+    <UserControl.Resources>
+        <!-- 积木样式：按类型着色的块 -->
+        <Style x:Key="BlockBorder" TargetType="Border">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Margin" Value="4,3"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style x:Key="BlockLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="MinWidth" Value="52"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+        </Style>
+        <Style x:Key="MiniBox" TargetType="TextBox">
+            <Setter Property="Width" Value="64"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="MiniCombo" TargetType="ComboBox">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="MinWidth" Value="70"/>
+        </Style>
+        <Style x:Key="MiniButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="MinWidth" Value="56"/>
+        </Style>
+
+        <!-- 悬浮操作按钮（↑ ↓ ✕）：鼠标悬停到积木上时浮现 -->
+        <Style x:Key="HoverActions" TargetType="Border">
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource Surface}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Border}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="3,2"/>
+            <Setter Property="Margin" Value="0,0,5,0"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, ElementName=BlockRoot}" Value="True">
+                    <Setter Property="Opacity" Value="1"/>
+                    <Setter Property="IsHitTestVisible" Value="True"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 循环块头部专用：随头部悬停浮现 -->
+        <Style x:Key="HoverActionsHeader" TargetType="Border" BasedOn="{StaticResource HoverActions}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, ElementName=LoopHeader}" Value="True">
+                    <Setter Property="Opacity" Value="1"/>
+                    <Setter Property="IsHitTestVisible" Value="True"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="RowActionBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Width" Value="26"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="3,0,0,0"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+
+        <!-- 顶层列表项：整块选中效果（覆盖整个 C 形循环块） -->
+        <Style x:Key="StepItemStyle" TargetType="ListBoxItem">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent"
+                                BorderThickness="1.5" CornerRadius="8" Margin="0,1">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#9DB8D9"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#4C7DD8"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#144C7DD8"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 循环体右键菜单：向任意层级的循环加入积木 -->
+        <ContextMenu x:Key="LoopAddMenu">
+            <MenuItem Header="加入：点击" Tag="click" Click="AddIntoLoop_Click"/>
+            <MenuItem Header="加入：移动" Tag="move" Click="AddIntoLoop_Click"/>
+            <MenuItem Header="加入：等待" Tag="wait" Click="AddIntoLoop_Click"/>
+            <MenuItem Header="加入：按键" Tag="key" Click="AddIntoLoop_Click"/>
+            <MenuItem Header="加入：输入文本" Tag="text" Click="AddIntoLoop_Click"/>
+            <Separator/>
+            <MenuItem Header="加入：子循环" Tag="loop" Click="AddIntoLoop_Click"/>
+        </ContextMenu>
+
+        <DataTemplate DataType="{x:Type scripting:ClickNode}">
+            <Border x:Name="BlockRoot" Style="{StaticResource BlockBorder}" Background="#E8F0E4">
+                <Grid>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource BlockLabel}" Text="点击"/>
+                        <ComboBox Style="{StaticResource MiniCombo}" SelectedValue="{Binding Button}"
+                                  SelectedValuePath="Tag">
+                            <ComboBoxItem Content="左键" Tag="left"/>
+                            <ComboBoxItem Content="右键" Tag="right"/>
+                        </ComboBox>
+                        <ComboBox Style="{StaticResource MiniCombo}" Margin="8,0,0,0" SelectedValue="{Binding Mode}"
+                                  SelectedValuePath="Tag">
+                            <ComboBoxItem Content="单击" Tag="single"/>
+                            <ComboBoxItem Content="双击" Tag="double"/>
+                        </ComboBox>
+                        <TextBlock Text="位置(可选)：" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBox Style="{StaticResource MiniBox}" Text="{Binding X}"/>
+                        <TextBox Style="{StaticResource MiniBox}" Margin="6,0,0,0" Text="{Binding Y}"/>
+                    </StackPanel>
+                    <Border Style="{StaticResource HoverActions}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RowActionBtn}" Content="↑" Click="RowUp_Click"/>
+                            <Button Style="{StaticResource RowActionBtn}" Content="↓" Click="RowDown_Click"/>
+                            <Button Style="{StaticResource RowActionBtn}" Content="✕" Click="RowDelete_Click"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type scripting:MoveNode}">
+            <Border x:Name="BlockRoot" Style="{StaticResource BlockBorder}" Background="#E4EEF8">
+                <Grid>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource BlockLabel}" Text="移动"/>
+                        <TextBlock Text="X:" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBox Style="{StaticResource MiniBox}" Text="{Binding X}"/>
+                        <TextBlock Text="Y:" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBox Style="{StaticResource MiniBox}" Margin="6,0,0,0" Text="{Binding Y}"/>
+                    </StackPanel>
+                    <Border Style="{StaticResource HoverActions}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RowActionBtn}" Content="↑" Click="RowUp_Click"/>
+                            <Button Style="{StaticResource RowActionBtn}" Content="↓" Click="RowDown_Click"/>
+                            <Button Style="{StaticResource RowActionBtn}" Content="✕" Click="RowDelete_Click"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type scripting:WaitNode}">
+            <Border x:Name="BlockRoot" Style="{StaticResource BlockBorder}" Background="#F6EFDD">
+                <Grid>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource BlockLabel}" Text="等待"/>
+                        <TextBox Style="{StaticResource MiniBox}" Text="{Binding Ms}"/>
+                        <TextBlock Text="毫秒" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    </StackPanel>
+                    <Border Style="{StaticResource HoverActions}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RowActionBtn}" Content="↑" Click="RowUp_Click"/>
+                            <Button Style="{StaticResource RowActionBtn}" Content="↓" Click="RowDown_Click"/>
+                            <Button Style="{StaticResource RowActionBtn}" Content="✕" Click="RowDelete_Click"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type scripting:KeyNode}">
+            <Border x:Name="BlockRoot" Style="{StaticResource BlockBorder}" Background="#F3E6F4">
+                <Grid>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource BlockLabel}" Text="按键"/>
+                        <TextBox Width="140" Height="26" VerticalContentAlignment="Center"
+                                 Text="{Binding Keys}"
+                                 ToolTip="组合键，如 ctrl+c、win+d、F5"/>
+                    </StackPanel>
+                    <Border Style="{StaticResource HoverActions}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RowActionBtn}" Content="↑" Click="RowUp_Click"/>
+                            <Button Style="{StaticResource RowActionBtn}" Content="↓" Click="RowDown_Click"/>
+                            <Button Style="{StaticResource RowActionBtn}" Content="✕" Click="RowDelete_Click"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type scripting:TextNode}">
+            <Border x:Name="BlockRoot" Style="{StaticResource BlockBorder}" Background="#FDEDE7">
+                <Grid>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource BlockLabel}" Text="输入"/>
+                        <TextBox Width="260" Height="26" VerticalContentAlignment="Center"
+                                 Text="{Binding Content}"/>
+                    </StackPanel>
+                    <Border Style="{StaticResource HoverActions}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource RowActionBtn}" Content="↑" Click="RowUp_Click"/>
+                            <Button Style="{StaticResource RowActionBtn}" Content="↓" Click="RowDown_Click"/>
+                            <Button Style="{StaticResource RowActionBtn}" Content="✕" Click="RowDelete_Click"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- Scratch 式 C 形循环块：子积木直接嵌在循环体里，可拖拽进出 -->
+        <DataTemplate DataType="{x:Type scripting:LoopNode}">
+            <Border CornerRadius="8" Margin="4,3,4,3" Background="#E8A13D"
+                    BorderBrush="#C07F1E" BorderThickness="1"
+                    ToolTipService.InitialShowDelay="400">
+                <StackPanel>
+                    <Border x:Name="LoopHeader" ContextMenu="{StaticResource LoopAddMenu}"
+                            Background="Transparent"
+                            ToolTip="右键可在本循环内加入积木（支持嵌套子循环）；按住块可拖拽">
+                        <Grid>
+                            <DockPanel Margin="10,6,60,4" LastChildFill="False">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="🔁 循环" FontWeight="Bold" Foreground="#4A2E00"
+                                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <TextBlock Text="重复" Foreground="#6B4A0E" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox Width="48" Height="24" VerticalContentAlignment="Center"
+                                             HorizontalContentAlignment="Center" Text="{Binding Count}"/>
+                                    <TextBlock Text="次（0 = 无限）" Foreground="#6B4A0E"
+                                               VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Style="{StaticResource HoverActionsHeader}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource RowActionBtn}" Content="↑" Click="RowUp_Click"
+                                            ToolTip="上移本循环"/>
+                                    <Button Style="{StaticResource RowActionBtn}" Content="↓" Click="RowDown_Click"
+                                            ToolTip="下移本循环"/>
+                                    <Button Style="{StaticResource RowActionBtn}" Content="✕" Click="RowDelete_Click"
+                                            ToolTip="删除本循环"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <!-- 循环体凹槽：拖拽放置目标 -->
+                    <Grid Margin="16,0,8,8" MinHeight="46"
+                          AllowDrop="True" Drop="Any_Drop" DragOver="Any_DragOver"
+                          Background="Transparent">
+                        <Border CornerRadius="6" Background="#FBE3B8" BorderBrush="#D19335"
+                                BorderThickness="1"/>
+                        <TextBlock Text="循环体为空 —— 右键此处加入积木，或把积木拖进来"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="#9A6A1E" FontSize="12" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasItems, ElementName=BodyList}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ItemsControl x:Name="BodyList" ItemsSource="{Binding Body}" Margin="2,2,2,2"
+                                      HorizontalContentAlignment="Stretch"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
+            <Button Content="＋ 点击" Margin="0,0,8,0" Click="AddClick"/>
+            <Button Content="＋ 移动" Margin="0,0,8,0" Click="AddMove"/>
+            <Button Content="＋ 等待" Margin="0,0,8,0" Click="AddWait"/>
+            <Button Content="＋ 按键" Margin="0,0,8,0" Click="AddKey"/>
+            <Button Content="＋ 输入文本" Margin="0,0,8,0" Click="AddText"/>
+            <Button Content="＋ 循环" Click="AddLoop"/>
+        </StackPanel>
+
+        <ListBox x:Name="StepsList"
+                 HorizontalContentAlignment="Stretch"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 Background="{DynamicResource ControlBg}"
+                 BorderBrush="{DynamicResource Border}"
+                 ItemContainerStyle="{StaticResource StepItemStyle}"
+                 AllowDrop="True" Drop="Any_Drop" DragOver="Any_DragOver"/>
+    </DockPanel>
+</UserControl>

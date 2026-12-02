@@ -68,6 +68,7 @@ public partial class SettingsWindow : Window
 
         JitterRangeBox.Text = _working.JitterRangePx.ToString(CultureInfo.InvariantCulture);
         TotalClicksText.Text = $"历史累计点击：{_working.TotalClicks}";
+        RefreshAssocState();
     }
 
     private void RefreshHotkeyDisplay()
@@ -225,5 +226,61 @@ public partial class SettingsWindow : Window
         // 关闭不做半套保存；主题预览还原为主窗口当前生效主题
         ThemeService.Apply(_working.Theme);
         Close();
+    }
+
+    // ---------- 文件关联（HKCU，无需管理员） ----------
+
+    private const string FileAssocProgId = "PapaClick.pcscript";
+
+    private void Associate_Click(object sender, RoutedEventArgs e)
+    {
+        var exe = Environment.ProcessPath
+                  ?? Path.Combine(AppContext.BaseDirectory, "PapaClick.GUI.exe");
+        try
+        {
+            using (var ext = Registry.CurrentUser.CreateSubKey(@"Software\Classes\.pcscript"))
+            {
+                ext.SetValue(null, FileAssocProgId);
+            }
+            using (var pid = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{FileAssocProgId}"))
+            {
+                pid.SetValue(null, "PapaClick 脚本");
+                using var icon = pid.CreateSubKey("DefaultIcon");
+                icon.SetValue(null, $"\"{exe}\",0");
+                using var cmd = pid.CreateSubKey(@"shell\open\command");
+                cmd.SetValue(null, $"\"{exe}\" \"%1\"");
+            }
+            RefreshAssocState();
+            MessageBox.Show("已关联：双击 .pcscript 文件即可用 PapaClick 打开（不自动运行）。", "文件关联",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"关联失败：{ex.Message}", "文件关联",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void Unassociate_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            using var classes = Registry.CurrentUser.OpenSubKey(@"Software\Classes", writable: true);
+            classes?.DeleteSubKeyTree(".pcscript", false);
+            classes?.DeleteSubKeyTree(FileAssocProgId, false);
+            RefreshAssocState();
+            MessageBox.Show("已取消关联。", "文件关联", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"取消关联失败：{ex.Message}", "文件关联",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void RefreshAssocState()
+    {
+        var current = Registry.CurrentUser.OpenSubKey(@"Software\Classes\.pcscript")?.GetValue(null) as string;
+        AssocState.Text = current == FileAssocProgId ? "当前：已关联" : "当前：未关联";
     }
 }

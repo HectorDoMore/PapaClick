@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="设置"
-        Width="460" Height="470"
+        Width="460" Height="580"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         Background="{DynamicResource WindowBg}">
@@ -55,8 +55,21 @@
                 <TextBlock Text="统计" FontSize="14" FontWeight="Medium" Margin="0,0,0,10"/>
                 <TextBlock x:Name="TotalClicksText" Text="历史累计点击：0"
                            Foreground="{DynamicResource TextMuted}"/>
+
+                <TextBlock Text="文件关联" FontSize="14" FontWeight="Medium" Margin="0,16,0,10"/>
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="关联 .pcscript（双击打开）" Height="30" Padding="10,0"
+                            Click="Associate_Click"/>
+                    <Button Content="取消关联" Height="30" Padding="10,0" Margin="10,0,0,0"
+                            Click="Unassociate_Click"/>
+                    <TextBlock x:Name="AssocState" VerticalAlignment="Center" Margin="14,0,0,0"
+                               Foreground="{DynamicResource TextMuted}"/>
+                </StackPanel>
+                <TextBlock Text="关联后双击 .pcscript 文件即可用 PapaClick 打开编辑（写入当前用户注册表，无需管理员）"
+                           FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,6,0,0"
+                           TextWrapping="Wrap"/>
                 <TextBlock Text="设置文件：%AppData%\PapaClick\settings.json"
-                           FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,10,0,0"
+                           FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,14,0,0"
                            TextWrapping="Wrap"/>
             </StackPanel>
         </ScrollViewer>

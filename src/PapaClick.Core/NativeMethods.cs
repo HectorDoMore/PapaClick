@@ -5,7 +5,7 @@ namespace PapaClick.Core;
 /// <summary>
 /// Windows 鼠标输入 API（user32.SendInput）的 P/Invoke 封装。
 /// </summary>
-internal static class NativeMethods
+public static class NativeMethods
 {
     private const uint INPUT_MOUSE = 0;
     public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;

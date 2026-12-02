@@ -1,278 +1,224 @@
+using System.IO;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using Microsoft.Win32;
 using PapaClick.Core;
 using PapaClick.Core.Scripting;
+using PapaClick.GUI.Recording;
 
 namespace PapaClick.GUI;
 
 /// <summary>
-/// 主窗口：连点参数设置、开始/暂停、全局热键启停、防检测抖动、当次/总计计数。
-/// 间隔（秒）与每秒次数双向换算。偏好从 %AppData%\PapaClick\settings.json 加载，
-/// 退出与暂停时持久化。
+/// 主窗口：三选项卡（脚本积木编辑 / 模板 / 录制）。
+/// 全局热键 F7 = 运行/停止当前脚本。设置持久化于 %AppData%\PapaClick\settings.json。
 /// </summary>
 public partial class MainWindow : Window
 {
-    private const int HotkeyIdToggle = 1;
-
-    private readonly ClickEngine _engine = new();
+    private readonly ScriptRunner _scriptRunner = new();
+    private readonly MouseRecorder _recorder = new();
     private readonly System.Windows.Threading.DispatcherTimer _statusTimer = new();
-    private HwndSource? _hwndSource;
-    private ScriptRunner? _scriptRunner;
 
     private AppSettings _settings = new();
-    private long _baseTotalClicks;
-    private bool _syncingRate;
+    private ScriptDocument _doc = new();
 
-    public MainWindow()
+    public MainWindow(string? startupScript = null)
     {
         InitializeComponent();
         LoadSettings();
-        ApplyWindowFromSettings();
+        Editor.Load(_doc.Steps);
 
-        _statusTimer.Interval = TimeSpan.FromMilliseconds(200);
-        _statusTimer.Tick += (_, _) => RefreshStatus();
+        if (startupScript is not null)
+        {
+            try
+            {
+                _doc = ScriptDocument.LoadFile(startupScript);
+                Editor.Load(_doc.Steps);
+                // 明确不自动运行：仅载入待编辑
+                StatusText.Text = $"已打开 {Path.GetFileName(startupScript)}（{_doc.Steps.Count} 个步骤），未运行 —— 按 F7 或点「运行」开始";
+            }
+            catch (ScriptException ex)
+            {
+                MessageBox.Show(ex.Message, "脚本加载失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        _statusTimer.Interval = TimeSpan.FromMilliseconds(250);
+        _statusTimer.Tick += (_, _) => UpdateStatusText();
         Loaded += (_, _) => RegisterHotkey();
         Closing += (_, _) => OnWindowClosing();
     }
 
+    // ---------- 设置 ----------
+
     private void LoadSettings()
     {
         _settings = SettingsStore.Load();
-        _baseTotalClicks = _settings.TotalClicks;
         ThemeService.Apply(_settings.Theme);
+        ApplyJitterToRunner();
+        _loadingJitterUi = true;
+        ChkJitter.IsChecked = _settings.JitterEnabled;
+        JitterPxBox.Text = _settings.JitterRangePx.ToString(CultureInfo.InvariantCulture);
+        _loadingJitterUi = false;
     }
 
-    private void ApplyWindowFromSettings()
-    {
-        _syncingRate = true;
-        IntervalBox.Text = _settings.IntervalSeconds.ToString(CultureInfo.InvariantCulture);
-        RateBox.Text = SecondsToRateText(_settings.IntervalSeconds);
-        _syncingRate = false;
+    private bool _loadingJitterUi;
 
-        ButtonBox.SelectedIndex = _settings.MouseButton == "right" ? 1 : 0;
-        ModeBox.SelectedIndex = _settings.ClickMode == "double" ? 1 : 0;
-        JitterCheck.IsChecked = _settings.JitterEnabled;
-        UpdateStatusText();
+    private void ApplyJitterToRunner()
+    {
+        _scriptRunner.JitterEnabled = _settings.JitterEnabled;
+        _scriptRunner.JitterRangePx = _settings.JitterRangePx;
     }
 
-    // ---------- 间隔 ↔ 每秒次数 双向换算 ----------
-
-    private static string SecondsToRateText(double seconds)
-        => seconds > 0 ? (1d / seconds).ToString("0.###", CultureInfo.InvariantCulture) : "";
-
-    private static string RateToSecondsText(double rate)
-        => rate > 0 ? (1d / rate).ToString("0.######", CultureInfo.InvariantCulture) : "";
-
-    private void IntervalBox_TextChanged(object sender, TextChangedEventArgs e)
+    private void Jitter_Changed(object sender, RoutedEventArgs e)
     {
-        if (_syncingRate || RateBox is null || IntervalBox is null || !IsLoaded)
+        if (_loadingJitterUi)
         {
             return;
         }
-        _syncingRate = true;
-        if (double.TryParse(IntervalBox.Text.Trim(), CultureInfo.InvariantCulture, out var s) && s > 0)
-        {
-            RateBox.Text = SecondsToRateText(s);
-        }
-        _syncingRate = false;
-    }
-
-    private void RateBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        if (_syncingRate || RateBox is null || IntervalBox is null || !IsLoaded)
-        {
-            return;
-        }
-        _syncingRate = true;
-        if (double.TryParse(RateBox.Text.Trim(), CultureInfo.InvariantCulture, out var r) && r > 0)
-        {
-            IntervalBox.Text = RateToSecondsText(r);
-        }
-        _syncingRate = false;
-    }
-
-    // ---------- 热键 ----------
-
-    private void RegisterHotkey()
-    {
-        var handle = new WindowInteropHelper(this).Handle;
-        _hwndSource = HwndSource.FromHwnd(handle);
-        _hwndSource?.AddHook(WndProc);
-        ReRegisterHotkey(handle);
-    }
-
-    private void ReRegisterHotkey(IntPtr handle)
-    {
-        HotkeyApi.UnregisterHotKey(handle, HotkeyIdToggle);
-        if (!HotkeyApi.RegisterHotKey(handle, HotkeyIdToggle, (uint)_settings.HotkeyMods, (uint)_settings.HotkeyVk))
-        {
-            StatusText.Text = "全局热键注册失败（可能被其他程序占用），可在设置中更换热键";
-        }
-    }
-
-    private void UnregisterHotkey()
-    {
-        var handle = new WindowInteropHelper(this).Handle;
-        HotkeyApi.UnregisterHotKey(handle, HotkeyIdToggle);
-    }
-
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (msg == HotkeyApi.WM_HOTKEY && wParam.ToInt32() == HotkeyIdToggle)
-        {
-            Toggle();
-            handled = true;
-        }
-        return IntPtr.Zero;
-    }
-
-    private void Toggle()
-    {
-        if (_engine.IsRunning)
-        {
-            StopClicking();
-        }
-        else
-        {
-            StartClicking();
-        }
-    }
-
-    private void BtnStart_Click(object sender, RoutedEventArgs e) => StartClicking();
-
-    private void BtnStop_Click(object sender, RoutedEventArgs e) => StopClicking();
-
-    private void StartClicking()
-    {
-        if (_engine.IsRunning)
-        {
-            return;
-        }
-
-        if (!double.TryParse(IntervalBox.Text.Trim(), CultureInfo.InvariantCulture, out var seconds)
-            || seconds is < 0.001 or > 60)
-        {
-            StatusText.Text = "点击间隔无效：请输入 0.001 ~ 60 之间的数字（秒）";
-            Core.DebugLog.Write($"GUI StartClicking 参数无效: \"{IntervalBox.Text}\"");
-            return;
-        }
-
-        _engine.IntervalMs = Math.Max(1, (int)Math.Round(seconds * 1000));
-        _engine.Button = ButtonBox.SelectedIndex == 1 ? MouseButton.Right : MouseButton.Left;
-        _engine.Mode = ModeBox.SelectedIndex == 1 ? PapaClick.Core.ClickMode.Double : PapaClick.Core.ClickMode.Single;
-        _engine.JitterEnabled = JitterCheck.IsChecked == true;
-        _engine.JitterRangePx = Math.Clamp(_settings.JitterRangePx, 1, 50);
-
-        Core.DebugLog.Write($"GUI StartClicking: seconds={seconds}");
-
-        IntervalBox.IsEnabled = false;
-        RateBox.IsEnabled = false;
-        ButtonBox.IsEnabled = false;
-        ModeBox.IsEnabled = false;
-        JitterCheck.IsEnabled = false;
-        BtnStart.IsEnabled = false;
-        BtnStop.IsEnabled = true;
-
-        _engine.Start();
-        _statusTimer.Start();
-        UpdateStatusText();
-    }
-
-    private void StopClicking()
-    {
-        if (!_engine.IsRunning)
-        {
-            return;
-        }
-
-        _engine.Stop();
-        _statusTimer.Stop();
-        PersistTotalClicks();
-
-        IntervalBox.IsEnabled = true;
-        RateBox.IsEnabled = true;
-        ButtonBox.IsEnabled = true;
-        ModeBox.IsEnabled = true;
-        JitterCheck.IsEnabled = true;
-        BtnStart.IsEnabled = true;
-        BtnStop.IsEnabled = false;
-
-        UpdateStatusText();
-    }
-
-    private void RefreshStatus()
-    {
-        if (_engine.IsRunning)
-        {
-            UpdateStatusText();
-        }
-    }
-
-    private void UpdateStatusText()
-    {
-        var state = _engine.IsRunning
-            ? (_engine.SessionClicks > 0 ? "连点中" : "已启动")
-            : "就绪";
-        StatusText.Text = $"{state} · 当次 {_engine.SessionClicks} 次 · 总计 {_baseTotalClicks + _engine.TotalClicks} 次";
-    }
-
-    // ---------- 持久化 ----------
-
-    /// <summary>把本进程的点击量并入历史总计并落盘。</summary>
-    private void PersistTotalClicks()
-    {
-        _settings.TotalClicks = _baseTotalClicks + _engine.TotalClicks;
-        _settings.IntervalSeconds = ParseIntervalOrDefault();
-        _settings.MouseButton = ButtonBox.SelectedIndex == 1 ? "right" : "left";
-        _settings.ClickMode = ModeBox.SelectedIndex == 1 ? "double" : "single";
-        _settings.JitterEnabled = JitterCheck.IsChecked == true;
+        _settings.JitterEnabled = ChkJitter.IsChecked == true;
+        ApplyJitterToRunner();
         SettingsStore.Save(_settings);
     }
 
-    private double ParseIntervalOrDefault()
-        => double.TryParse(IntervalBox.Text.Trim(), CultureInfo.InvariantCulture, out var v) && v is >= 0.001 and <= 60
-            ? v
-            : _settings.IntervalSeconds;
-
-    private void OnWindowClosing()
+    private void JitterPx_Changed(object sender, TextChangedEventArgs e)
     {
-        _statusTimer.Stop();
-        _engine.Stop();
-        _scriptRunner?.Stop();
-        PersistTotalClicks();
-        UnregisterHotkey();
+        if (_loadingJitterUi)
+        {
+            return;
+        }
+        if (int.TryParse(JitterPxBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var px)
+            && px is >= 1 and <= 50)
+        {
+            _settings.JitterRangePx = px;
+            ApplyJitterToRunner();
+            SettingsStore.Save(_settings);
+        }
     }
 
-    /// <summary>设置窗口保存/导入后回调：应用主题、热键、并持久化。</summary>
-    public void ApplySettings(AppSettings settings)
+    private void RegisterHotkey()
     {
-        _settings = settings;
-        _baseTotalClicks = settings.TotalClicks;
-        ThemeService.Apply(settings.Theme);
-        ApplyWindowFromSettings();
-
-        var handle = new WindowInteropHelper(this).Handle;
-        ReRegisterHotkey(handle);
-
-        StatusText.Text = "设置已应用";
+        HotkeyApi.OnHotkey = () =>
+        {
+            // 物理热键（注入按键不会进入此回调）
+            _ = ToggleScriptAsync();
+            return true; // 吞掉按键
+        };
+        if (!HotkeyApi.SetHook(_settings.HotkeyVk, _settings.HotkeyMods))
+        {
+            StatusText.Text = "全局热键安装失败（低级键盘钩子被占用），可在设置中更换热键";
+        }
     }
 
-    private void OpenSettings_Click(object sender, RoutedEventArgs e)
+    private void UnregisterHotkey() => HotkeyApi.Unhook();
+
+    // ---------- 脚本运行 ----------
+
+    private bool ScriptRunning => _scriptRunner.IsRunning;
+
+    private async Task ToggleScriptAsync()
     {
-        var window = new SettingsWindow(_settings) { Owner = this };
-        window.ShowDialog();
+        if (ScriptRunning)
+        {
+            _scriptRunner.Stop();
+            StatusText.Text = "脚本已停止";
+            return;
+        }
+        if (_recorder.IsRecording)
+        {
+            // F7 同样视为"停止"：停止录制并生成脚本
+            RecordStopBtn_Click(this, new RoutedEventArgs());
+            return;
+        }
+        await RunCurrentScriptAsync();
     }
 
-    // ---------- 脚本 ----------
+    /// <summary>切换选项卡视为停止：停止运行中的脚本与录制。</summary>
+    private void MainTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ScriptRunning)
+        {
+            _scriptRunner.Stop();
+            StatusText.Text = "已切换选项卡，脚本已停止";
+        }
+        else if (_recorder.IsRecording)
+        {
+            RecordStopBtn_Click(this, new RoutedEventArgs());
+        }
+    }
+
+    private async Task RunCurrentScriptAsync()
+    {
+        if (_recorder.IsRecording)
+        {
+            StatusText.Text = "录制中，请先停止录制";
+            return;
+        }
+
+        Editor.Commit();
+        var errors = _doc.Validate();
+        if (errors.Count > 0)
+        {
+            StatusText.Text = "脚本校验失败";
+            MessageBox.Show("脚本校验失败：\n" + string.Join("\n", errors), "提示",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (_doc.Steps.Count == 0)
+        {
+            StatusText.Text = "脚本为空，请添加积木或从模板生成";
+            return;
+        }
+
+        MenuStopScript.IsEnabled = true;
+        try
+        {
+            await _scriptRunner.RunAsync(_doc);
+            StatusText.Text = "脚本已结束";
+        }
+        catch (ScriptException ex)
+        {
+            StatusText.Text = $"脚本出错：{ex.Message}";
+            MessageBox.Show(ex.Message, "脚本错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            MenuStopScript.IsEnabled = false;
+        }
+    }
+
+    private void RunBtn_Click(object sender, RoutedEventArgs e) => _ = RunCurrentScriptAsync();
+
+    private void StopScript_Click(object sender, RoutedEventArgs e) => _scriptRunner.Stop();
+
+    private void UpdateStatusText()
+    {
+        if (ScriptRunning)
+        {
+            StatusText.Text = "脚本运行中";
+        }
+    }
+
+    // ---------- 文件 ----------
+
+    private void NewScript_Click(object sender, RoutedEventArgs e)
+    {
+        if (ScriptRunning)
+        {
+            StatusText.Text = "脚本运行中，请先停止";
+            return;
+        }
+        _doc = new ScriptDocument();
+        Editor.Load(_doc.Steps);
+        StatusText.Text = "已新建脚本";
+    }
 
     private async void OpenScript_Click(object sender, RoutedEventArgs e)
     {
-        if (_scriptRunner?.IsRunning == true)
+        if (ScriptRunning)
         {
-            StatusText.Text = "已有脚本在运行，请先停止";
+            StatusText.Text = "脚本运行中，请先停止";
             return;
         }
 
@@ -286,58 +232,212 @@ public partial class MainWindow : Window
             return;
         }
 
-        ScriptDocument doc;
         try
         {
-            doc = ScriptDocument.LoadFile(dialog.FileName);
+            _doc = ScriptDocument.LoadFile(dialog.FileName);
         }
         catch (ScriptException ex)
         {
-            StatusText.Text = ex.Message;
             MessageBox.Show(ex.Message, "脚本加载失败", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        // 连点与脚本互斥：先停连点
-        if (_engine.IsRunning)
+        Editor.Load(_doc.Steps);
+        StatusText.Text = $"已打开 {Path.GetFileName(dialog.FileName)}（{_doc.Steps.Count} 个步骤）";
+        await Task.CompletedTask;
+    }
+
+    private void SaveScript_Click(object sender, RoutedEventArgs e)
+    {
+        if (ScriptRunning)
         {
-            StopClicking();
+            StatusText.Text = "脚本运行中，请先停止";
+            return;
         }
 
-        var runner = new ScriptRunner();
-        runner.StepExecuted += (n, desc) => Dispatcher.Invoke(() =>
-            StatusText.Text = $"脚本运行中 · 已执行 {n} 步：{desc}");
+        Editor.Commit();
+        var dialog = new SaveFileDialog
+        {
+            Title = "保存 PapaClick 脚本",
+            Filter = "PapaClick 脚本 (*.pcscript)|*.pcscript",
+            FileName = string.IsNullOrWhiteSpace(_doc.Name) ? "myscript.pcscript" : _doc.Name + ".pcscript",
+        };
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
 
-        _scriptRunner = runner;
-        MenuStopScript.IsEnabled = true;
+        _doc.SaveFile(dialog.FileName);
+        StatusText.Text = $"已保存到 {dialog.FileName}";
+    }
+
+    // ---------- 模板 ----------
+
+    private double ParseSeconds(string text)
+        => double.TryParse(text.Trim(), CultureInfo.InvariantCulture, out var v) && v is >= 0.001 and <= 3600 ? v : double.NaN;
+
+    private int ParseCount(string text)
+        => int.TryParse(text.Trim(), CultureInfo.InvariantCulture, out var v) && v >= 0 ? v : -1;
+
+    private void LoadGenerated(string name, List<ScriptNode> steps)
+    {
+        _doc = new ScriptDocument { Name = name, Steps = steps };
+        Editor.Load(_doc.Steps);
+        MainTabs.SelectedIndex = 0;
+        StatusText.Text = $"已从模板生成脚本（{steps.Count} 个顶层步骤）";
+    }
+
+    private void MakeClicker_Click(object sender, RoutedEventArgs e)
+    {
+        var seconds = ParseSeconds(T1Interval.Text);
+        if (double.IsNaN(seconds))
+        {
+            StatusText.Text = "间隔无效：0.001 ~ 3600 秒";
+            return;
+        }
+        var count = ParseCount(T1Count.Text);
+        if (count < 0)
+        {
+            StatusText.Text = "次数无效：0 或正整数";
+            return;
+        }
+
+        var loop = new LoopNode
+        {
+            Count = count,
+            Body =
+            {
+                new ClickNode
+                {
+                    Button = T1Button.SelectedIndex == 1 ? "right" : "left",
+                    Mode = T1Mode.SelectedIndex == 1 ? "double" : "single",
+                },
+                new WaitNode { Ms = Math.Max(1, (int)Math.Round(seconds * 1000)) },
+            },
+        };
+        LoadGenerated("连点器", new List<ScriptNode> { loop });
+    }
+
+    private void MakeKeys_Click(object sender, RoutedEventArgs e)
+    {
         try
         {
-            await runner.RunAsync(doc);
-            StatusText.Text = "脚本已结束";
+            KeyParser.ParseCombo(T2Keys.Text);
         }
         catch (ScriptException ex)
         {
-            StatusText.Text = $"脚本出错：{ex.Message}";
-            MessageBox.Show(ex.Message, "脚本错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+            StatusText.Text = $"组合键无效：{ex.Message}";
+            return;
         }
-        finally
+
+        var seconds = ParseSeconds(T2Interval.Text);
+        if (double.IsNaN(seconds))
         {
-            _scriptRunner = null;
-            MenuStopScript.IsEnabled = false;
+            StatusText.Text = "间隔无效：0.001 ~ 3600 秒";
+            return;
         }
+        var count = ParseCount(T2Count.Text);
+        if (count < 0)
+        {
+            StatusText.Text = "次数无效：0 或正整数";
+            return;
+        }
+
+        var loop = new LoopNode
+        {
+            Count = count,
+            Body =
+            {
+                new KeyNode { Keys = T2Keys.Text.Trim() },
+                new WaitNode { Ms = Math.Max(1, (int)Math.Round(seconds * 1000)) },
+            },
+        };
+        LoadGenerated("定时按键", new List<ScriptNode> { loop });
     }
 
-    private void StopScript_Click(object sender, RoutedEventArgs e)
-        => _scriptRunner?.Stop();
+    private void MakeText_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(T3Text.Text))
+        {
+            StatusText.Text = "文本为空";
+            return;
+        }
+        LoadGenerated("自动输入", new List<ScriptNode> { new TextNode { Content = T3Text.Text } });
+    }
+
+    // ---------- 录制 ----------
+
+    private void RecordBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (ScriptRunning)
+        {
+            StatusText.Text = "脚本运行中，请先停止";
+            return;
+        }
+
+        try
+        {
+            _recorder.Start();
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            MessageBox.Show(ex.Message, "录制失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        BtnRecord.IsEnabled = false;
+        BtnRecordStop.IsEnabled = true;
+        RecordInfo.Text = "录制中…移动鼠标、点击目标位置，回到本窗口点「停止录制」。";
+    }
+
+    private void RecordStopBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _recorder.Stop();
+        BtnRecord.IsEnabled = true;
+        BtnRecordStop.IsEnabled = false;
+
+        var doc = _recorder.BuildScript("录制的脚本");
+        LoadGenerated("录制的脚本", doc.Steps);
+        RecordInfo.Text = $"录制完成：{doc.Steps.Count} 个步骤（含点击 {_recorder.ClickCount} 次）";
+    }
+
+    // ---------- 设置 / 其他 ----------
+
+    public void ApplySettings(AppSettings settings)
+    {
+        _settings = settings;
+        ThemeService.Apply(settings.Theme);
+        RegisterHotkey();
+        ApplyJitterToRunner();
+        _loadingJitterUi = true;
+        ChkJitter.IsChecked = settings.JitterEnabled;
+        JitterPxBox.Text = settings.JitterRangePx.ToString(CultureInfo.InvariantCulture);
+        _loadingJitterUi = false;
+        StatusText.Text = "设置已应用";
+    }
+
+    private void OpenSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new SettingsWindow(_settings) { Owner = this };
+        window.ShowDialog();
+    }
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();
 
     private void About_Click(object sender, RoutedEventArgs e)
     {
         MessageBox.Show(
-            "PapaClick v0.2\n\n一个轻量的 Windows 自动化工具。\n全局热键默认 F7 开始/暂停，可在设置中自定义。\n本程序在 AI 协助下制作，基于 GPL-3.0 开源。",
+            "PapaClick v0.3\n\n一个轻量的 Windows 自动化工具。\n积木脚本 · 模板 · 鼠标录制 · 全局热键 F7。\n本程序在 AI 协助下制作，基于 GPL-3.0 开源。",
             "关于 PapaClick",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
+    }
+
+    private void OnWindowClosing()
+    {
+        _statusTimer.Stop();
+        _recorder.Stop();
+        _scriptRunner.Stop();
+        UnregisterHotkey();
     }
 }

@@ -1,3 +1,5 @@
+using System.IO;
+using System.Linq;
 using System.Windows;
 using PapaClick.Core;
 
@@ -18,6 +20,18 @@ public partial class App : Application
             DebugLog.Write($"致命异常: {args.ExceptionObject}");
 
         DebugLog.Write("App 启动");
+
+        // 命令行传入 .pcscript/.json 时直接打开该脚本（亦为文件关联做准备）
+        string? scriptPath = e.Args.FirstOrDefault(a =>
+            a.EndsWith(".pcscript", StringComparison.OrdinalIgnoreCase) ||
+            a.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+        if (scriptPath is not null && !File.Exists(scriptPath))
+        {
+            scriptPath = null;
+        }
+
+        var window = new MainWindow(scriptPath);
+        window.Show();
         base.OnStartup(e);
     }
 }

@@ -1,16 +1,36 @@
 # PapaClick
 
-一个轻量的 Windows 连点器，基于 C# / .NET 8 开发。
+一个轻量的 Windows 自动化工具，基于 C# / .NET 8 开发。主界面是类 Scratch 的积木脚本编辑器，支持模板与鼠标录制。
+
+## 功能
+
+### 积木脚本（主功能）
+- 类 Scratch 的块状编辑器：点击 / 移动 / 等待 / 按键 / 输入文本 / 循环六种积木。
+- **C 形循环块**：子积木直接嵌在循环体里，支持无限层级嵌套；右键循环体即可向内加块。
+- **拖拽**：按住积木拖动可重排，也可拖进 / 拖出循环体（禁止把循环拖进它自己）。
+- 每块右上角悬浮 ↑ / ↓ / ✕ 按钮；点击循环任意位置可整体选中。
+- 脚本以 JSON AST（`.pcscript`）保存，可在设置中把扩展名与 PapaClick 关联，双击打开（**不会自动运行**）。
+
+### 模板
+连点器、定时按键、自动输入文本三个一键模板，生成后回到积木页细调。
+
+### 鼠标录制
+记录鼠标移动与点击，停止后自动生成脚本（点击前自动补移动与等待）。
+
+### 运行与热键
+- **全局热键 F7**（可自定义）：物理按键随时开始 / 停止；脚本内容里注入的按键（如脚本按 F7）**不会**误触热键。
+- 按 F7 停止、切换选项卡、退出程序，均视为停止运行 / 录制。
+- **随机偏移（防人机检测）**：主窗口开关，每次点击在目标点附近 ±N 像素随机落点。
+
+### 其他
+- 深浅主题（含跟随系统）；设置保存于 `%AppData%\PapaClick\settings.json`，支持导入导出。
+- 构建启用 ReadyToRun 预编译，加快启动与响应。
+- 命令行版支持 `--script <文件>` 执行脚本或 `--interval/--button/--mode` 连点模式。
 
 ## 说明
 
 - 本项目在 AI（WorkBuddy）协助下制作。
 - 桌面程序版（WPF）与命令行版共用同一套核心引擎（PapaClick.Core）。
-- 全局热键默认 **F7 开始/停止切换**，可在设置中自定义（可组合 Ctrl/Alt/Shift）。
-- 点击间隔以秒为单位，最小 0.001 秒；引擎在连点期间自动启用高精度计时。
-- **防检测抖动**（可选）：开启后点击位置在起始位置附近随机偏移、间隔随机波动，模拟人工操作特征。
-- **点击统计**：当次计数 + 历史累计计数（持久化于配置文件）。
-- **设置**：主题（浅色/深色/跟随系统）、热键、默认参数等保存于 `%AppData%\PapaClick\settings.json`，支持导入导出。
 
 ## 项目结构
 
@@ -18,14 +38,14 @@
 PapaClick/
 ├── PapaClick.sln
 └── src/
-    ├── PapaClick.Core/   ← 连点核心引擎（类库，两版共用）
-    ├── PapaClick.CLI/    ← 命令行版（开发中）
-    └── PapaClick.GUI/    ← 桌面程序版（WinForms）
+    ├── PapaClick.Core/   ← 脚本内核 + 输入引擎（类库，两版共用）
+    ├── PapaClick.CLI/    ← 命令行版
+    └── PapaClick.GUI/    ← 桌面程序版（WPF，类 Scratch 积木编辑）
 ```
 
 ## 环境要求
 
-- Windows 10/11
+- Windows 10/11（x64）
 - .NET 8 SDK
 
 ## 构建
@@ -37,10 +57,11 @@ dotnet build PapaClick.sln
 ## 命令行版用法
 
 ```
+PapaClick.CLI --script <文件.pcscript>
 PapaClick.CLI --interval <秒> --button <left|right> --mode <single|double>
 ```
 
-示例：`PapaClick.CLI --interval 0.05 --button right`。运行中按 Enter 停止，点击发生在当前光标位置。
+示例：`PapaClick.CLI --script demo.pcscript`；连点模式下运行中按 Enter 停止。
 
 ## 免责声明
 

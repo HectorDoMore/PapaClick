@@ -10,6 +10,9 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyName>PapaClick.GUI</AssemblyName>
     <RootNamespace>PapaClick.GUI</RootNamespace>
+    <!-- 启动性能：AOT 预编译（ReadyToRun）+ 指定 RID -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ReadyToRun>true</ReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>

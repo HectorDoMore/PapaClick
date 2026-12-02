@@ -54,7 +54,7 @@ public sealed class ScriptDocument
         return errors;
     }
 
-    private static void ValidateSteps(List<ScriptNode> steps, List<string> errors, int depth)
+    private static void ValidateSteps(IList<ScriptNode> steps, List<string> errors, int depth)
     {
         if (depth > 16)
         {

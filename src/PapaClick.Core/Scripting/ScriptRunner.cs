@@ -11,6 +11,14 @@ public sealed class ScriptRunner
 
     public bool IsRunning => _cts != null;
 
+    /// <summary>随机偏移（防人机检测）：开启后每次点击在目标点附近 ±N 像素内随机落点。</summary>
+    public bool JitterEnabled { get; set; }
+
+    /// <summary>随机偏移幅度（像素，0 ~ 50）。</summary>
+    public int JitterRangePx { get; set; } = 3;
+
+    private static readonly Random JitterRandom = new();
+
     /// <summary>每执行完一个步骤触发（已执行步数, 描述）。后台线程触发。</summary>
     public event Action<long, string>? StepExecuted;
 
@@ -46,7 +54,7 @@ public sealed class ScriptRunner
 
     public void Stop() => _cts?.Cancel();
 
-    private async Task ExecuteAsync(List<ScriptNode> steps, CancellationToken ct)
+    private async Task ExecuteAsync(IList<ScriptNode> steps, CancellationToken ct)
     {
         foreach (var node in steps)
         {
@@ -97,9 +105,22 @@ public sealed class ScriptRunner
 
     private void ExecuteClick(ClickNode click)
     {
+        var range = JitterEnabled ? Math.Clamp(JitterRangePx, 0, 50) : 0;
         if (click.X >= 0 && click.Y >= 0)
         {
-            NativeMethods.TrySetCursorPos(click.X, click.Y);
+            NativeMethods.TrySetCursorPos(
+                click.X + JitterRandom.Next(-range, range + 1),
+                click.Y + JitterRandom.Next(-range, range + 1));
+        }
+        else if (range > 0)
+        {
+            // 无固定坐标：以当前光标位置为锚点随机偏移
+            if (NativeMethods.TryGetCursorPos() is { } p)
+            {
+                NativeMethods.TrySetCursorPos(
+                    p.X + JitterRandom.Next(-range, range + 1),
+                    p.Y + JitterRandom.Next(-range, range + 1));
+            }
         }
 
         var (down, up) = click.Button == "right"

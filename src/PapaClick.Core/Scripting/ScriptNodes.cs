@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
 
 namespace PapaClick.Core.Scripting;
@@ -63,5 +64,6 @@ public sealed class LoopNode : ScriptNode
     /// <summary>次数，0 = 无限（须靠取消停止）。</summary>
     public int Count { get; set; } = 1;
 
-    public List<ScriptNode> Body { get; set; } = new();
+    /// <summary>循环体。用 ObservableCollection 以便积木编辑器嵌套展示时实时刷新。</summary>
+    public ObservableCollection<ScriptNode> Body { get; set; } = new();
 }
