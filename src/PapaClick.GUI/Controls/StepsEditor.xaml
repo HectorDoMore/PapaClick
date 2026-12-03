@@ -238,7 +238,7 @@
                                                VerticalAlignment="Center" Margin="6,0,0,0"/>
                                 </StackPanel>
                             </DockPanel>
-                            <Border Style="{StaticResource HoverActionsHeader}">
+                            <Border Style="{StaticResource HoverActions}">
                                 <StackPanel Orientation="Horizontal">
                                     <Button Style="{StaticResource RowActionBtn}" Content="↑" Click="RowUp_Click"
                                             ToolTip="上移本循环"/>
