@@ -85,12 +85,16 @@ public static class KeyParser
         throw new ScriptException($"无法识别的按键名 \"{token}\"");
     }
 
-    /// <summary>按下组合键再抬起（修饰键最后抬起）。</summary>
-    public static void PressCombo(byte[] keys)
+    /// <summary>按下组合键再抬起（修饰键最后抬起）。holdMs &gt; 0 时按住指定毫秒再抬起。</summary>
+    public static void PressCombo(byte[] keys, int holdMs = 0)
     {
         foreach (var vk in keys)
         {
             NativeMethods.SendKeyDown(vk);
+        }
+        if (holdMs > 0)
+        {
+            Thread.Sleep(Math.Clamp(holdMs, 1, 60_000));
         }
         foreach (var vk in keys.Reverse())
         {

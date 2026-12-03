@@ -75,6 +75,10 @@ public sealed class ScriptDocument
                 case KeyNode k:
                     try { KeyParser.ParseCombo(k.Keys); }
                     catch (ScriptException ex) { errors.Add($"组合键无效 \"{k.Keys}\"：{ex.Message}"); }
+                    if (k.PressMs is < 0 or > 60_000)
+                    {
+                        errors.Add($"按住时长超出范围（0ms ~ 60 秒）：{k.PressMs}");
+                    }
                     break;
             }
         }

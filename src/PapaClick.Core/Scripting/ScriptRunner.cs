@@ -82,7 +82,7 @@ public sealed class ScriptRunner
                 break;
 
             case KeyNode key:
-                KeyParser.PressCombo(KeyParser.ParseCombo(key.Keys));
+                KeyParser.PressCombo(KeyParser.ParseCombo(key.Keys), key.PressMs);
                 break;
 
             case TextNode text:
@@ -144,7 +144,7 @@ public sealed class ScriptRunner
                        (c.X >= 0 ? $" @({c.X},{c.Y})" : ""),
         MoveNode m => $"移动到 ({m.X},{m.Y})",
         WaitNode w => $"等待 {w.Ms} ms",
-        KeyNode k => $"按键 {k.Keys}",
+        KeyNode k => $"按键 {k.Keys}" + (k.PressMs > 0 ? $"（按住 {k.PressMs} ms）" : ""),
         TextNode t => $"输入文本 \"{(t.Content.Length > 20 ? t.Content[..20] + "…" : t.Content)}\"",
         LoopNode l => $"循环 ×{(l.Count == 0 ? "∞" : l.Count)}",
         _ => node.GetType().Name,

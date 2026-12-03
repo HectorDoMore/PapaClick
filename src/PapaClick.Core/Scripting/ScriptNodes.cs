@@ -50,6 +50,9 @@ public sealed class WaitNode : ScriptNode
 public sealed class KeyNode : ScriptNode
 {
     public string Keys { get; set; } = "";
+
+    /// <summary>按住时长（毫秒）。0 = 按下立即抬起；最大 60,000。</summary>
+    public int PressMs { get; set; }
 }
 
 /// <summary>输入一段文本（Unicode 注入，支持中文）。</summary>

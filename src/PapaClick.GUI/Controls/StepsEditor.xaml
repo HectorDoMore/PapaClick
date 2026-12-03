@@ -186,6 +186,12 @@
                         <TextBox Width="140" Height="26" VerticalContentAlignment="Center"
                                  Text="{Binding Keys}"
                                  ToolTip="组合键，如 ctrl+c、win+d、F5"/>
+                        <TextBlock Text="按住" VerticalAlignment="Center" Margin="12,0,6,0"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                        <TextBox Style="{StaticResource MiniBox}" Width="56" Text="{Binding PressMs}"
+                                 ToolTip="按住时长（毫秒），0 = 按下立即抬起；最大 60000"/>
+                        <TextBlock Text="毫秒(0=瞬时)" VerticalAlignment="Center" Margin="4,0,0,0"
+                                   Foreground="{DynamicResource TextMuted}"/>
                     </StackPanel>
                     <Border Style="{StaticResource HoverActions}">
                         <StackPanel Orientation="Horizontal">
