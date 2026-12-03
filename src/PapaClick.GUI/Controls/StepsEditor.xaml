@@ -46,16 +46,16 @@
             <Setter Property="Padding" Value="3,2"/>
             <Setter Property="Margin" Value="0,0,5,0"/>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, ElementName=BlockRoot}" Value="True">
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
                     <Setter Property="Opacity" Value="1"/>
                     <Setter Property="IsHitTestVisible" Value="True"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <!-- 循环块头部专用：随头部悬停浮现 -->
+        <!-- 循环块头部专用：随头部悬停浮现（最近的 Border 祖先即头部） -->
         <Style x:Key="HoverActionsHeader" TargetType="Border" BasedOn="{StaticResource HoverActions}">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, ElementName=LoopHeader}" Value="True">
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
                     <Setter Property="Opacity" Value="1"/>
                     <Setter Property="IsHitTestVisible" Value="True"/>
                 </DataTrigger>
@@ -90,6 +90,32 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <!-- 循环体悬浮加块工具条：悬停循环体时右上角浮现 -->
+        <Style x:Key="HoverBodyPalette" TargetType="Border">
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Background" Value="#FFF3DC"/>
+            <Setter Property="BorderBrush" Value="#D19335"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="Padding" Value="4,2"/>
+            <Setter Property="Margin" Value="0,3,5,0"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
+                    <Setter Property="Opacity" Value="1"/>
+                    <Setter Property="IsHitTestVisible" Value="True"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="BodyAddBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Padding" Value="6,0"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Margin" Value="2,0"/>
         </Style>
 
         <!-- 循环体右键菜单：向任意层级的循环加入积木 -->
@@ -245,13 +271,13 @@
                             </Border>
                         </Grid>
                     </Border>
-                    <!-- 循环体凹槽：拖拽放置目标 -->
-                    <Grid Margin="16,0,8,8" MinHeight="46"
+                    <!-- 循环体凹槽：拖拽放置目标 + 悬浮加块工具条 -->
+                    <Grid x:Name="BodySlot" Margin="16,0,8,8" MinHeight="56"
                           AllowDrop="True" Drop="Any_Drop" DragOver="Any_DragOver"
                           Background="Transparent">
                         <Border CornerRadius="6" Background="#FBE3B8" BorderBrush="#D19335"
                                 BorderThickness="1"/>
-                        <TextBlock Text="循环体为空 —— 右键此处加入积木，或把积木拖进来"
+                        <TextBlock Text="循环体为空 —— 悬停此处点「＋」加入积木，或直接拖拽"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Foreground="#9A6A1E" FontSize="12" IsHitTestVisible="False">
                             <TextBlock.Style>
@@ -265,8 +291,18 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <ItemsControl x:Name="BodyList" ItemsSource="{Binding Body}" Margin="2,2,2,2"
+                        <ItemsControl x:Name="BodyList" ItemsSource="{Binding Body}" Margin="2,28,2,2"
                                       HorizontalContentAlignment="Stretch"/>
+                        <Border Style="{StaticResource HoverBodyPalette}" ToolTip="向本循环加入积木">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource BodyAddBtn}" Content="＋点击" Tag="click" Click="AddIntoLoop_Click"/>
+                                <Button Style="{StaticResource BodyAddBtn}" Content="＋移动" Tag="move" Click="AddIntoLoop_Click"/>
+                                <Button Style="{StaticResource BodyAddBtn}" Content="＋等待" Tag="wait" Click="AddIntoLoop_Click"/>
+                                <Button Style="{StaticResource BodyAddBtn}" Content="＋按键" Tag="key" Click="AddIntoLoop_Click"/>
+                                <Button Style="{StaticResource BodyAddBtn}" Content="＋文本" Tag="text" Click="AddIntoLoop_Click"/>
+                                <Button Style="{StaticResource BodyAddBtn}" Content="＋子循环" Tag="loop" Click="AddIntoLoop_Click"/>
+                            </StackPanel>
+                        </Border>
                     </Grid>
                 </StackPanel>
             </Border>
