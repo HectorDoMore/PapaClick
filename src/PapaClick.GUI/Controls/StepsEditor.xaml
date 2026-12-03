@@ -33,10 +33,10 @@
             <Setter Property="MinWidth" Value="56"/>
         </Style>
 
-        <!-- 悬浮操作按钮（↑ ↓ ✕）：鼠标悬停到积木上时浮现 -->
+        <!-- 行内操作按钮（↑ ↓ ✕）：常显 -->
         <Style x:Key="HoverActions" TargetType="Border">
-            <Setter Property="Opacity" Value="0"/>
-            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="IsHitTestVisible" Value="True"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Background" Value="{DynamicResource Surface}"/>
@@ -45,21 +45,6 @@
             <Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Padding" Value="3,2"/>
             <Setter Property="Margin" Value="0,0,5,0"/>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
-                    <Setter Property="Opacity" Value="1"/>
-                    <Setter Property="IsHitTestVisible" Value="True"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <!-- 循环块头部专用：随头部悬停浮现（最近的 Border 祖先即头部） -->
-        <Style x:Key="HoverActionsHeader" TargetType="Border" BasedOn="{StaticResource HoverActions}">
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
-                    <Setter Property="Opacity" Value="1"/>
-                    <Setter Property="IsHitTestVisible" Value="True"/>
-                </DataTrigger>
-            </Style.Triggers>
         </Style>
         <Style x:Key="RowActionBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Width" Value="26"/>
@@ -92,10 +77,10 @@
             </Setter>
         </Style>
 
-        <!-- 循环体悬浮加块工具条：悬停循环体时右上角浮现 -->
+        <!-- 循环体加块工具条：常显于循环体右上角 -->
         <Style x:Key="HoverBodyPalette" TargetType="Border">
-            <Setter Property="Opacity" Value="0"/>
-            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="IsHitTestVisible" Value="True"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
             <Setter Property="VerticalAlignment" Value="Top"/>
             <Setter Property="Background" Value="#FFF3DC"/>
@@ -104,12 +89,6 @@
             <Setter Property="CornerRadius" Value="5"/>
             <Setter Property="Padding" Value="4,2"/>
             <Setter Property="Margin" Value="0,3,5,0"/>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
-                    <Setter Property="Opacity" Value="1"/>
-                    <Setter Property="IsHitTestVisible" Value="True"/>
-                </DataTrigger>
-            </Style.Triggers>
         </Style>
         <Style x:Key="BodyAddBtn" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Height" Value="22"/>

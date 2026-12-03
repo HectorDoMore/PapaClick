@@ -427,7 +427,7 @@ public partial class MainWindow : Window
     private void About_Click(object sender, RoutedEventArgs e)
     {
         MessageBox.Show(
-            "PapaClick v0.3\n\n一个轻量的 Windows 自动化工具。\n积木脚本 · 模板 · 鼠标录制 · 全局热键 F7。\n本程序在 AI 协助下制作，基于 GPL-3.0 开源。",
+            "PapaClick v1.0.0\n\n一个轻量的 Windows 自动化工具。\n类 Scratch 积木脚本 · 模板 · 鼠标录制 · 全局热键 F7。\n\n本程序在 AI 协助下制作，基于 GPL-3.0 开源。",
             "关于 PapaClick",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
