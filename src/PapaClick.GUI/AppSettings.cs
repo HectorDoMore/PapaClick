@@ -17,6 +17,7 @@ public sealed class AppSettings
     public bool JitterEnabled { get; set; }
     public int JitterRangePx { get; set; } = 3;
     public long TotalClicks { get; set; }                  // 历史累计点击（跨会话持久化）
+    public string? LastScriptPath { get; set; }            // 上次打开/保存的脚本，下次启动自动载入（不自动运行）
 }
 
 /// <summary>

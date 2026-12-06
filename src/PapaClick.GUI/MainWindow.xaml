@@ -4,6 +4,7 @@
         xmlns:ctrl="clr-namespace:PapaClick.GUI.Controls"
         Title="PapaClick"
         Width="900" Height="620"
+        MinWidth="760" MinHeight="520"
         WindowStartupLocation="CenterScreen"
         Icon="Assets/app.ico"
         Background="{DynamicResource WindowBg}">
@@ -13,8 +14,8 @@
                     Height="30" MinWidth="84" Margin="0,2,6,2"
                     VerticalAlignment="Center"
                     ToolTip="主题、热键、文件关联、导入导出"/>
-            <Menu Background="{DynamicResource Surface}" Padding="4,2">
-                <MenuItem Header="文件" Padding="10,4">
+            <Menu Background="{DynamicResource Surface}" Padding="6,3">
+                <MenuItem Header="文件" Padding="12,5">
                     <MenuItem Header="新建脚本" Click="NewScript_Click"/>
                     <MenuItem Header="打开脚本…" Click="OpenScript_Click"/>
                     <MenuItem Header="保存脚本" Click="SaveScript_Click"/>
@@ -23,7 +24,7 @@
                     <Separator/>
                     <MenuItem Header="退出" Click="Exit_Click"/>
                 </MenuItem>
-                <MenuItem Header="帮助" Padding="10,4">
+                <MenuItem Header="帮助" Padding="12,5">
                     <MenuItem Header="关于" Click="About_Click"/>
                 </MenuItem>
             </Menu>
@@ -32,6 +33,10 @@
         <StatusBar DockPanel.Dock="Bottom" Background="{DynamicResource Surface}">
             <StatusBarItem>
                 <TextBlock x:Name="StatusText" Text="就绪" Foreground="{DynamicResource Text}"/>
+            </StatusBarItem>
+            <StatusBarItem HorizontalAlignment="Right">
+                <TextBlock x:Name="StatusRight" Text="" Foreground="{DynamicResource Accent}"
+                           FontWeight="SemiBold"/>
             </StatusBarItem>
         </StatusBar>
 
@@ -53,6 +58,7 @@
                                    Foreground="{DynamicResource TextMuted}"/>
                         <Button x:Name="BtnRun" Content="运行（F7）" Width="130" Height="36"
                                 Margin="28,0,0,0"
+                                Style="{StaticResource PrimaryButton}"
                                 Click="RunBtn_Click"
                                 ToolTip="运行当前脚本；全局热键 F7 可随时开始/停止"/>
                         <Button Content="停止" Width="110" Height="36" Margin="14,0,0,0"

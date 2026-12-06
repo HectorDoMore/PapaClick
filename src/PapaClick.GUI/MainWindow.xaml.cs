@@ -17,12 +17,12 @@ public partial class MainWindow : Window
 {
     private readonly ScriptRunner _scriptRunner = new();
     private readonly MouseRecorder _recorder = new();
-    private readonly System.Windows.Threading.DispatcherTimer _statusTimer = new();
 
     private AppSettings _settings = new();
     private ScriptDocument _doc = new();
+    private string? _currentScriptPath;
 
-    public MainWindow(string? startupScript = null)
+    public MainWindow(string? startupScript = null, bool fromArgs = false)
     {
         InitializeComponent();
         LoadSettings();
@@ -30,23 +30,46 @@ public partial class MainWindow : Window
 
         if (startupScript is not null)
         {
-            try
+            startupScript = Path.GetFullPath(startupScript);
+            if (LoadScriptFile(startupScript))
             {
-                _doc = ScriptDocument.LoadFile(startupScript);
-                Editor.Load(_doc.Steps);
-                // 明确不自动运行：仅载入待编辑
-                StatusText.Text = $"已打开 {Path.GetFileName(startupScript)}（{_doc.Steps.Count} 个步骤），未运行 —— 按 F7 或点「运行」开始";
-            }
-            catch (ScriptException ex)
-            {
-                MessageBox.Show(ex.Message, "脚本加载失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+                SetLastScript(startupScript);
+                var name = Path.GetFileName(startupScript);
+                StatusText.Text = fromArgs
+                    ? $"已打开 {name}（{_doc.Steps.Count} 个步骤），未运行 —— 按 F7 或点「运行」开始"
+                    : $"已自动载入上次脚本 {name}（{_doc.Steps.Count} 个步骤），未运行 —— 按 F7 或点「运行」开始";
             }
         }
 
-        _statusTimer.Interval = TimeSpan.FromMilliseconds(250);
-        _statusTimer.Tick += (_, _) => UpdateStatusText();
+        _scriptRunner.StepExecuted += (n, desc) =>
+            Dispatcher.Invoke(() => StatusText.Text = $"运行中 · 第 {n} 步：{desc}");
         Loaded += (_, _) => RegisterHotkey();
         Closing += (_, _) => OnWindowClosing();
+    }
+
+    /// <summary>载入脚本文件并记录为"上次脚本"（文件记忆）。返回是否成功。</summary>
+    private bool LoadScriptFile(string path)
+    {
+        try
+        {
+            _doc = ScriptDocument.LoadFile(path);
+            _currentScriptPath = path;
+            Editor.Load(_doc.Steps);
+            return true;
+        }
+        catch (ScriptException ex)
+        {
+            MessageBox.Show(ex.Message, "脚本加载失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+    }
+
+    /// <summary>更新文件记忆（null = 清除，如新建/模板生成时）。</summary>
+    private void SetLastScript(string? path)
+    {
+        _currentScriptPath = path;
+        _settings.LastScriptPath = path;
+        SettingsStore.Save(_settings);
     }
 
     // ---------- 设置 ----------
@@ -116,12 +139,17 @@ public partial class MainWindow : Window
 
     private bool ScriptRunning => _scriptRunner.IsRunning;
 
+    /// <summary>状态栏右侧运行指示灯。</summary>
+    private void UpdateRunIndicator()
+        => StatusRight.Text = ScriptRunning ? "● 运行中" : "";
+
     private async Task ToggleScriptAsync()
     {
         if (ScriptRunning)
         {
             _scriptRunner.Stop();
             StatusText.Text = "脚本已停止";
+            UpdateRunIndicator();
             return;
         }
         if (_recorder.IsRecording)
@@ -140,6 +168,7 @@ public partial class MainWindow : Window
         {
             _scriptRunner.Stop();
             StatusText.Text = "已切换选项卡，脚本已停止";
+            UpdateRunIndicator();
         }
         else if (_recorder.IsRecording)
         {
@@ -172,6 +201,7 @@ public partial class MainWindow : Window
         }
 
         MenuStopScript.IsEnabled = true;
+        UpdateRunIndicator();
         try
         {
             await _scriptRunner.RunAsync(_doc);
@@ -185,19 +215,16 @@ public partial class MainWindow : Window
         finally
         {
             MenuStopScript.IsEnabled = false;
+            UpdateRunIndicator();
         }
     }
 
     private void RunBtn_Click(object sender, RoutedEventArgs e) => _ = RunCurrentScriptAsync();
 
-    private void StopScript_Click(object sender, RoutedEventArgs e) => _scriptRunner.Stop();
-
-    private void UpdateStatusText()
+    private void StopScript_Click(object sender, RoutedEventArgs e)
     {
-        if (ScriptRunning)
-        {
-            StatusText.Text = "脚本运行中";
-        }
+        _scriptRunner.Stop();
+        UpdateRunIndicator();
     }
 
     // ---------- 文件 ----------
@@ -211,6 +238,7 @@ public partial class MainWindow : Window
         }
         _doc = new ScriptDocument();
         Editor.Load(_doc.Steps);
+        SetLastScript(null);
         StatusText.Text = "已新建脚本";
     }
 
@@ -232,17 +260,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        try
+        if (!LoadScriptFile(dialog.FileName))
         {
-            _doc = ScriptDocument.LoadFile(dialog.FileName);
-        }
-        catch (ScriptException ex)
-        {
-            MessageBox.Show(ex.Message, "脚本加载失败", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        Editor.Load(_doc.Steps);
+        SetLastScript(dialog.FileName);
         StatusText.Text = $"已打开 {Path.GetFileName(dialog.FileName)}（{_doc.Steps.Count} 个步骤）";
         await Task.CompletedTask;
     }
@@ -268,6 +291,7 @@ public partial class MainWindow : Window
         }
 
         _doc.SaveFile(dialog.FileName);
+        SetLastScript(dialog.FileName);
         StatusText.Text = $"已保存到 {dialog.FileName}";
     }
 
@@ -435,7 +459,6 @@ public partial class MainWindow : Window
 
     private void OnWindowClosing()
     {
-        _statusTimer.Stop();
         _recorder.Stop();
         _scriptRunner.Stop();
         UnregisterHotkey();

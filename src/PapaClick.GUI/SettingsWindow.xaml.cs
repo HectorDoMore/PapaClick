@@ -50,6 +50,7 @@ public partial class SettingsWindow : Window
             JitterEnabled = s.JitterEnabled,
             JitterRangePx = s.JitterRangePx,
             TotalClicks = s.TotalClicks,
+            LastScriptPath = s.LastScriptPath,
         };
 
     private void LoadToUi()

@@ -21,16 +21,26 @@ public partial class App : Application
 
         DebugLog.Write("App 启动");
 
-        // 命令行传入 .pcscript/.json 时直接打开该脚本（亦为文件关联做准备）
+        // 命令行传入 .pcscript/.json 时直接打开该脚本（亦为文件关联做准备）；
+        // 否则自动载入上次打开/保存的脚本（文件记忆，不自动运行）
         string? scriptPath = e.Args.FirstOrDefault(a =>
             a.EndsWith(".pcscript", StringComparison.OrdinalIgnoreCase) ||
             a.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+        var fromArgs = scriptPath is not null;
+        if (!fromArgs)
+        {
+            var last = SettingsStore.Load().LastScriptPath;
+            if (!string.IsNullOrEmpty(last) && File.Exists(last))
+            {
+                scriptPath = last;
+            }
+        }
         if (scriptPath is not null && !File.Exists(scriptPath))
         {
             scriptPath = null;
         }
 
-        var window = new MainWindow(scriptPath);
+        var window = new MainWindow(scriptPath, fromArgs);
         window.Show();
         base.OnStartup(e);
     }

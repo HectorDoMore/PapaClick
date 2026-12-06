@@ -296,12 +296,12 @@
 
     <DockPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,10">
-            <Button Content="＋ 点击" Margin="0,0,8,0" Click="AddClick"/>
-            <Button Content="＋ 移动" Margin="0,0,8,0" Click="AddMove"/>
-            <Button Content="＋ 等待" Margin="0,0,8,0" Click="AddWait"/>
-            <Button Content="＋ 按键" Margin="0,0,8,0" Click="AddKey"/>
-            <Button Content="＋ 输入文本" Margin="0,0,8,0" Click="AddText"/>
-            <Button Content="＋ 循环" Click="AddLoop"/>
+            <Button Content="＋ 点击" MinWidth="72" Height="28" Margin="0,0,8,0" Click="AddClick"/>
+            <Button Content="＋ 移动" MinWidth="72" Height="28" Margin="0,0,8,0" Click="AddMove"/>
+            <Button Content="＋ 等待" MinWidth="72" Height="28" Margin="0,0,8,0" Click="AddWait"/>
+            <Button Content="＋ 按键" MinWidth="72" Height="28" Margin="0,0,8,0" Click="AddKey"/>
+            <Button Content="＋ 输入文本" MinWidth="84" Height="28" Margin="0,0,8,0" Click="AddText"/>
+            <Button Content="＋ 循环" MinWidth="72" Height="28" Click="AddLoop"/>
         </StackPanel>
 
         <ListBox x:Name="StepsList"
