@@ -18,6 +18,9 @@ public sealed class AppSettings
     public int JitterRangePx { get; set; } = 3;
     public long TotalClicks { get; set; }                  // 历史累计点击（跨会话持久化）
     public string? LastScriptPath { get; set; }            // 上次打开/保存的脚本，下次启动自动载入（不自动运行）
+    public int ScriptRounds { get; set; } = 1;             // 整脚本重复轮数（1=单次，0=无限）
+    public int ScriptIntervalSec { get; set; }             // 每轮间隔（秒）
+    public bool MinimizeToTray { get; set; } = true;       // 关闭/最小化窗口时隐藏到托盘继续运行
 }
 
 /// <summary>
@@ -56,9 +59,10 @@ public static class SettingsStore
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
             // 配置损坏时回退到默认值，不阻塞启动
+            PapaClick.Core.DebugLog.Write($"SettingsStore.Load 失败: {ex.Message}");
         }
         return new AppSettings();
     }

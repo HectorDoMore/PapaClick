@@ -51,6 +51,9 @@ public partial class SettingsWindow : Window
             JitterRangePx = s.JitterRangePx,
             TotalClicks = s.TotalClicks,
             LastScriptPath = s.LastScriptPath,
+            ScriptRounds = s.ScriptRounds,
+            ScriptIntervalSec = s.ScriptIntervalSec,
+            MinimizeToTray = s.MinimizeToTray,
         };
 
     private void LoadToUi()

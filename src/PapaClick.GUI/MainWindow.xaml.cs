@@ -6,12 +6,14 @@ using Microsoft.Win32;
 using PapaClick.Core;
 using PapaClick.Core.Scripting;
 using PapaClick.GUI.Recording;
+using WinForms = System.Windows.Forms;
 
 namespace PapaClick.GUI;
 
 /// <summary>
 /// 主窗口：三选项卡（脚本积木编辑 / 模板 / 录制）。
 /// 全局热键 F7 = 运行/停止当前脚本。设置持久化于 %AppData%\PapaClick\settings.json。
+/// 关闭/最小化窗口默认隐藏到托盘后台运行；托盘右键菜单可显示/运行/停止/退出。
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -21,6 +23,13 @@ public partial class MainWindow : Window
     private AppSettings _settings = new();
     private ScriptDocument _doc = new();
     private string? _currentScriptPath;
+
+    // ---------- 托盘 ----------
+    private WinForms.NotifyIcon? _tray;
+    private WinForms.ToolStripMenuItem? _trayRunItem;
+    private bool _exitRequested;
+    private bool _trayHintShown;
+    private int _currentRound;
 
     public MainWindow(string? startupScript = null, bool fromArgs = false)
     {
@@ -41,10 +50,30 @@ public partial class MainWindow : Window
             }
         }
 
+        _scriptRunner.RoundStarted += round =>
+            Dispatcher.Invoke(() => _currentRound = round);
         _scriptRunner.StepExecuted += (n, desc) =>
-            Dispatcher.Invoke(() => StatusText.Text = $"运行中 · 第 {n} 步：{desc}");
+            Dispatcher.Invoke(() => StatusText.Text = _currentRound > 1
+                ? $"运行中 · 第 {_currentRound} 轮 第 {n} 步：{desc}"
+                : $"运行中 · 第 {n} 步：{desc}");
         Loaded += (_, _) => RegisterHotkey();
-        Closing += (_, _) => OnWindowClosing();
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized && _settings.MinimizeToTray)
+            {
+                HideToTray();
+            }
+        };
+        Closing += OnClosingRequested;
+
+        InitTray();
+        UpdateRunIndicator();
+
+        // 测试钩子：PAPACLICK_AUTORUN=1 时启动即运行当前脚本（自动化验证用，正常用户不受影响）
+        if (Environment.GetEnvironmentVariable("PAPACLICK_AUTORUN") == "1")
+        {
+            Loaded += (_, _) => _ = RunCurrentScriptAsync();
+        }
     }
 
     /// <summary>载入脚本文件并记录为"上次脚本"（文件记忆）。返回是否成功。</summary>
@@ -72,6 +101,89 @@ public partial class MainWindow : Window
         SettingsStore.Save(_settings);
     }
 
+    // ---------- 托盘后台运行 ----------
+
+    private void InitTray()
+    {
+        try
+        {
+            var icon = string.IsNullOrEmpty(Environment.ProcessPath)
+                ? null
+                : System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath);
+            _tray = new WinForms.NotifyIcon
+            {
+                Icon = icon,
+                Text = "PapaClick",
+                Visible = true,
+            };
+        }
+        catch
+        {
+            _tray = new WinForms.NotifyIcon { Text = "PapaClick", Visible = true };
+        }
+
+        var menu = new WinForms.ContextMenuStrip();
+        menu.Items.Add("显示主窗口", null, (_, _) => ShowFromTray());
+        _trayRunItem = new WinForms.ToolStripMenuItem("运行脚本（F7）", null,
+            (_, _) => _ = ToggleScriptAsync());
+        menu.Items.Add(_trayRunItem);
+        menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add("退出", null, (_, _) => ExitFromTray());
+        _tray.ContextMenuStrip = menu;
+        _tray.DoubleClick += (_, _) => ShowFromTray();
+    }
+
+    private void HideToTray()
+    {
+        Hide();
+        if (_tray != null && !_trayHintShown)
+        {
+            _trayHintShown = true;
+            _tray.ShowBalloonTip(2500, "PapaClick",
+                "已最小化到托盘，脚本可继续后台运行。\n双击托盘图标回到主窗口，F7 随时开始/停止。",
+                WinForms.ToolTipIcon.Info);
+        }
+    }
+
+    private void ShowFromTray()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private void ExitFromTray()
+    {
+        _exitRequested = true;
+        Close();
+    }
+
+    /// <summary>真正退出时的清理：停录制/停脚本/卸热键/移除托盘图标。</summary>
+    private void CleanupAndExit()
+    {
+        _recorder.Stop();
+        _scriptRunner.Stop();
+        UnregisterHotkey();
+        if (_tray != null)
+        {
+            _tray.Visible = false;
+            _tray.Dispose();
+            _tray = null;
+        }
+    }
+
+    private void OnClosingRequested(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (!_exitRequested && _settings.MinimizeToTray)
+        {
+            // 点 X / 文件-退出以外的关闭：隐藏到托盘继续后台运行
+            e.Cancel = true;
+            HideToTray();
+            return;
+        }
+        CleanupAndExit();
+    }
+
     // ---------- 设置 ----------
 
     private void LoadSettings()
@@ -82,10 +194,15 @@ public partial class MainWindow : Window
         _loadingJitterUi = true;
         ChkJitter.IsChecked = _settings.JitterEnabled;
         JitterPxBox.Text = _settings.JitterRangePx.ToString(CultureInfo.InvariantCulture);
+        _loadingMonitorUi = true;
+        RoundsBox.Text = _settings.ScriptRounds.ToString(CultureInfo.InvariantCulture);
+        IntervalBox.Text = _settings.ScriptIntervalSec.ToString(CultureInfo.InvariantCulture);
+        _loadingMonitorUi = false;
         _loadingJitterUi = false;
     }
 
     private bool _loadingJitterUi;
+    private bool _loadingMonitorUi;
 
     private void ApplyJitterToRunner()
     {
@@ -119,6 +236,36 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>整脚本重复轮数（1=单次，0=无限循环，N=重复 N 轮）。</summary>
+    private void Rounds_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_loadingMonitorUi)
+        {
+            return;
+        }
+        if (int.TryParse(RoundsBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var r)
+            && r is >= 0 and <= 100000)
+        {
+            _settings.ScriptRounds = r;
+            SettingsStore.Save(_settings);
+        }
+    }
+
+    /// <summary>每轮间隔（秒，0 = 无间隔）。</summary>
+    private void Interval_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_loadingMonitorUi)
+        {
+            return;
+        }
+        if (int.TryParse(IntervalBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s)
+            && s is >= 0 and <= 3600)
+        {
+            _settings.ScriptIntervalSec = s;
+            SettingsStore.Save(_settings);
+        }
+    }
+
     private void RegisterHotkey()
     {
         HotkeyApi.OnHotkey = () =>
@@ -139,9 +286,19 @@ public partial class MainWindow : Window
 
     private bool ScriptRunning => _scriptRunner.IsRunning;
 
-    /// <summary>状态栏右侧运行指示灯。</summary>
+    /// <summary>状态栏右侧运行指示灯 + 托盘图标提示。</summary>
     private void UpdateRunIndicator()
-        => StatusRight.Text = ScriptRunning ? "● 运行中" : "";
+    {
+        StatusRight.Text = ScriptRunning ? "● 运行中" : "";
+        if (_tray != null)
+        {
+            _tray.Text = ScriptRunning ? "PapaClick —— 运行中（F7 停止）" : "PapaClick";
+        }
+        if (_trayRunItem != null)
+        {
+            _trayRunItem.Text = ScriptRunning ? "■ 停止脚本（F7）" : "▶ 运行脚本（F7）";
+        }
+    }
 
     private async Task ToggleScriptAsync()
     {
@@ -201,15 +358,42 @@ public partial class MainWindow : Window
         }
 
         MenuStopScript.IsEnabled = true;
+        _currentRound = 0;
         UpdateRunIndicator();
+        var rounds = Math.Max(0, _settings.ScriptRounds);
+        var intervalSec = Math.Clamp(_settings.ScriptIntervalSec, 0, 3600);
+        // 测试钩子：环境变量可覆盖轮数/间隔（沙箱环境下设置文件写入被虚拟化，自动化验证用）
+        if (int.TryParse(Environment.GetEnvironmentVariable("PAPACLICK_ROUNDS"), out var envRounds))
+        {
+            rounds = Math.Max(0, envRounds);
+        }
+        if (int.TryParse(Environment.GetEnvironmentVariable("PAPACLICK_INTERVAL"), out var envInterval))
+        {
+            intervalSec = Math.Clamp(envInterval, 0, 3600);
+        }
+        var options = new RunOptions
+        {
+            Rounds = rounds,
+            IntervalMs = intervalSec * 1000,
+        };
         try
         {
-            await _scriptRunner.RunAsync(_doc);
+            if (!IsVisible)
+            {
+                _tray?.ShowBalloonTip(2000, "PapaClick",
+                    $"脚本已在后台运行（{(options.Rounds == 0 ? "无限循环" : $"{options.Rounds} 轮")}），F7 可随时停止。",
+                    WinForms.ToolTipIcon.Info);
+            }
+            await _scriptRunner.RunAsync(_doc, options);
             StatusText.Text = "脚本已结束";
         }
         catch (ScriptException ex)
         {
             StatusText.Text = $"脚本出错：{ex.Message}";
+            if (!IsVisible)
+            {
+                ShowFromTray();
+            }
             MessageBox.Show(ex.Message, "脚本错误", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
@@ -434,8 +618,12 @@ public partial class MainWindow : Window
         RegisterHotkey();
         ApplyJitterToRunner();
         _loadingJitterUi = true;
+        _loadingMonitorUi = true;
         ChkJitter.IsChecked = settings.JitterEnabled;
         JitterPxBox.Text = settings.JitterRangePx.ToString(CultureInfo.InvariantCulture);
+        RoundsBox.Text = Math.Max(0, settings.ScriptRounds).ToString(CultureInfo.InvariantCulture);
+        IntervalBox.Text = Math.Clamp(settings.ScriptIntervalSec, 0, 3600).ToString(CultureInfo.InvariantCulture);
+        _loadingMonitorUi = false;
         _loadingJitterUi = false;
         StatusText.Text = "设置已应用";
     }
@@ -446,12 +634,12 @@ public partial class MainWindow : Window
         window.ShowDialog();
     }
 
-    private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+    private void Exit_Click(object sender, RoutedEventArgs e) => ExitFromTray();
 
     private void About_Click(object sender, RoutedEventArgs e)
     {
         MessageBox.Show(
-            "PapaClick v1.0.0\n\n一个轻量的 Windows 自动化工具。\n类 Scratch 积木脚本 · 模板 · 鼠标录制 · 全局热键 F7。\n\n本程序在 AI 协助下制作，基于 GPL-3.0 开源。",
+            "PapaClick v1.0.1\n\n一个轻量的 Windows 自动化工具。\n类 Scratch 积木脚本 · 模板 · 鼠标录制 · 全局热键 F7。\n托盘后台运行 · 整脚本循环/定时监测。\n\n本程序在 AI 协助下制作，基于 GPL-3.0 开源。",
             "关于 PapaClick",
             MessageBoxButton.OK,
             MessageBoxImage.Information);

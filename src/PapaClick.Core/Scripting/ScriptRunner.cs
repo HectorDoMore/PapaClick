@@ -1,6 +1,18 @@
 namespace PapaClick.Core.Scripting;
 
 /// <summary>
+/// 运行选项：整脚本重复轮数与轮间隔（监测/盯屏类自动化的定时重复执行）。
+/// </summary>
+public sealed class RunOptions
+{
+    /// <summary>整脚本重复轮数：1 = 单次，0 = 无限循环，N &gt; 1 = 重复 N 轮。</summary>
+    public int Rounds { get; set; } = 1;
+
+    /// <summary>每轮之间的间隔毫秒数（0 = 无间隔）。</summary>
+    public int IntervalMs { get; set; }
+}
+
+/// <summary>
 /// 脚本解释器：按 AST 顺序执行节点（异步，可取消）。
 /// 同一实例同一时刻只跑一个脚本；StepExecuted 在后台线程触发。
 /// </summary>
@@ -22,7 +34,10 @@ public sealed class ScriptRunner
     /// <summary>每执行完一个步骤触发（已执行步数, 描述）。后台线程触发。</summary>
     public event Action<long, string>? StepExecuted;
 
-    public async Task RunAsync(ScriptDocument doc)
+    /// <summary>每轮开始时触发（轮号，从 1 开始）。后台线程触发。</summary>
+    public event Action<int>? RoundStarted;
+
+    public async Task RunAsync(ScriptDocument doc, RunOptions? options = null)
     {
         if (IsRunning)
         {
@@ -37,9 +52,21 @@ public sealed class ScriptRunner
 
         _cts = new CancellationTokenSource();
         _executed = 0;
+        var opt = options ?? new RunOptions();
+        // 0 = 无限循环；N>1 = 重复 N 轮
+        var totalRounds = opt.Rounds <= 0 ? int.MaxValue : Math.Max(1, opt.Rounds);
         try
         {
-            await ExecuteAsync(doc.Steps, _cts.Token).ConfigureAwait(false);
+            for (var round = 1; round <= totalRounds; round++)
+            {
+                RoundStarted?.Invoke(round);
+                await ExecuteAsync(doc.Steps, _cts.Token).ConfigureAwait(false);
+                if (round < totalRounds && opt.IntervalMs > 0)
+                {
+                    await Task.Delay(Math.Clamp(opt.IntervalMs, 1, 3_600_000), _cts.Token)
+                        .ConfigureAwait(false);
+                }
+            }
         }
         catch (OperationCanceledException)
         {

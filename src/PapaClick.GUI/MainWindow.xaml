@@ -45,7 +45,7 @@
                     SelectionChanged="MainTabs_SelectionChanged">
             <TabItem Header="脚本">
                 <DockPanel Margin="14,12,14,12">
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
+                    <WrapPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,10,0,0">
                         <CheckBox x:Name="ChkJitter" Content="随机偏移" VerticalAlignment="Center"
                                   Checked="Jitter_Changed" Unchecked="Jitter_Changed"
                                   ToolTip="每次点击在目标点附近随机偏移 ±N 像素，防人机检测"/>
@@ -55,6 +55,21 @@
                                  VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                                  TextChanged="JitterPx_Changed"/>
                         <TextBlock Text="px" VerticalAlignment="Center" Margin="2,0,0,0"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                        <TextBlock Text="整脚本重复" VerticalAlignment="Center" Margin="24,0,6,0"
+                                   Foreground="{DynamicResource TextMuted}"
+                                   ToolTip="整脚本执行几轮：1=单次，0=无限循环；适合盯屏类定时自动化"/>
+                        <TextBox x:Name="RoundsBox" Width="46" Height="28" Text="1"
+                                 VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                 TextChanged="Rounds_Changed"/>
+                        <TextBlock Text="次 (0=无限)" VerticalAlignment="Center" Margin="4,0,0,0"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                        <TextBlock Text="每轮间隔" VerticalAlignment="Center" Margin="14,0,6,0"
+                                   Foreground="{DynamicResource TextMuted}"/>
+                        <TextBox x:Name="IntervalBox" Width="46" Height="28" Text="0"
+                                 VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                                 TextChanged="Interval_Changed"/>
+                        <TextBlock Text="秒" VerticalAlignment="Center" Margin="4,0,0,0"
                                    Foreground="{DynamicResource TextMuted}"/>
                         <Button x:Name="BtnRun" Content="运行（F7）" Width="130" Height="36"
                                 Margin="28,0,0,0"
@@ -66,7 +81,7 @@
                                 ToolTip="停止正在运行的脚本"/>
                         <Button Content="保存脚本" Width="110" Height="36" Margin="24,0,0,0"
                                 Click="SaveScript_Click"/>
-                    </StackPanel>
+                    </WrapPanel>
                     <ctrl:StepsEditor x:Name="Editor"/>
                 </DockPanel>
             </TabItem>

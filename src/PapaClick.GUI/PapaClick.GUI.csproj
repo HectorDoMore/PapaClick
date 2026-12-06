@@ -4,6 +4,8 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Version>1.0.1</Version>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
@@ -15,6 +17,27 @@
     <ReadyToRun>true</ReadyToRun>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
+
+  <!-- WPF + WinForms 混用：全局别名消歧，WPF 类型优先 -->
+  <ItemGroup>
+    <Using Include="System.Windows.Application" Alias="Application" />
+    <Using Include="System.Windows.Point" Alias="Point" />
+    <Using Include="System.Windows.MessageBox" Alias="MessageBox" />
+    <Using Include="System.Windows.DataObject" Alias="DataObject" />
+    <Using Include="System.Windows.DragDropEffects" Alias="DragDropEffects" />
+    <Using Include="System.Windows.Controls.UserControl" Alias="UserControl" />
+    <Using Include="System.Windows.Controls.TextBox" Alias="TextBox" />
+    <Using Include="System.Windows.Controls.ComboBox" Alias="ComboBox" />
+    <Using Include="System.Windows.Controls.ListBox" Alias="ListBox" />
+    <Using Include="System.Windows.Controls.Button" Alias="Button" />
+    <Using Include="System.Windows.Controls.CheckBox" Alias="CheckBox" />
+    <Using Include="System.Windows.Controls.Primitives.ButtonBase" Alias="ButtonBase" />
+    <Using Include="System.Windows.Input.MouseEventArgs" Alias="MouseEventArgs" />
+    <Using Include="System.Windows.DragEventArgs" Alias="DragEventArgs" />
+    <Using Include="System.Windows.Input.KeyEventArgs" Alias="KeyEventArgs" />
+    <Using Include="Microsoft.Win32.OpenFileDialog" Alias="OpenFileDialog" />
+    <Using Include="Microsoft.Win32.SaveFileDialog" Alias="SaveFileDialog" />
+  </ItemGroup>
 
   <ItemGroup>
     <Resource Include="Assets\app.ico"/>
