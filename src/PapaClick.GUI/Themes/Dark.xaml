@@ -9,6 +9,9 @@
     <SolidColorBrush x:Key="Accent" Color="#7F77DD"/>
     <SolidColorBrush x:Key="AccentHover" Color="#8F88E5"/>
     <SolidColorBrush x:Key="AccentFg" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Primary" Color="#F0A23C"/>
+    <SolidColorBrush x:Key="PrimaryHover" Color="#F7B155"/>
+    <SolidColorBrush x:Key="PrimaryFg" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="ButtonBg" Color="#33333A"/>
     <SolidColorBrush x:Key="ButtonBgHover" Color="#41414B"/>
     <SolidColorBrush x:Key="ButtonBgPressed" Color="#29292F"/>
