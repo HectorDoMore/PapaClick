@@ -639,7 +639,7 @@ public partial class MainWindow : Window
     private void About_Click(object sender, RoutedEventArgs e)
     {
         MessageBox.Show(
-            "PapaClick v1.0.1\n\n一个轻量的 Windows 自动化工具。\n类 Scratch 积木脚本 · 模板 · 鼠标录制 · 全局热键 F7。\n托盘后台运行 · 整脚本循环/定时监测。\n\n本程序在 AI 协助下制作，基于 GPL-3.0 开源。",
+            "PapaClick v1.0.2\n\n一个轻量的 Windows 自动化工具。\n类 Scratch 积木脚本 · 模板 · 鼠标录制 · 全局热键 F7。\n托盘后台运行 · 整脚本循环/定时监测。\n\n发行者：PapaWay Collective\n本程序在 AI 协助下制作，基于 GPL-3.0 开源。",
             "关于 PapaClick",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
